@@ -28,13 +28,35 @@ chats keep going. Open it again and they are all still there.
 ## Install
 
 1. Download `Session-Terminal-<version>-macOS.zip` from
-   [Releases](../../releases) and unzip it.
+   [Releases](../../releases/latest) and unzip it.
 2. Drag **Session Terminal.app** to your Applications folder.
-3. Open it. The app is not signed with an Apple developer certificate, so the
-   first time macOS blocks it. Go to **System Settings, Privacy & Security**,
-   scroll down and click **Open Anyway**. You only need to do this once.
+3. Open it. The first time, macOS shows a warning. See the next section.
 
-If you prefer the terminal: `xattr -dr com.apple.quarantine "/Applications/Session Terminal.app"`.
+### "Session Terminal" Not Opened: what to do
+
+The first time you open the app, macOS says **"Session Terminal" Not Opened.
+Apple could not verify "Session Terminal" is free of malware**. This is
+expected. macOS shows it for every app that is not signed with a paid Apple
+developer certificate. You only have to do this once:
+
+1. In the warning, click **Done**. Do not click "Move to Trash".
+2. Open **System Settings** and go to **Privacy & Security**.
+3. Scroll down to the Security section. You will see
+   *"Session Terminal" was blocked to protect your Mac*. Click **Open Anyway**.
+4. Confirm with your password or Touch ID, then click **Open Anyway** again
+   if macOS asks.
+
+After that the app opens normally every time.
+
+Prefer the terminal? This one line does the same thing:
+
+```sh
+xattr -dr com.apple.quarantine "/Applications/Session Terminal.app"
+```
+
+You can also avoid the warning completely by building the app yourself, see
+[Build from source](#build-from-source). The code is short and open, so you
+can read exactly what it does first.
 
 ### Requirements
 
