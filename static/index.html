@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect width=%2216%22 height=%2216%22 rx=%224%22 fill=%22%2312181c%22/%3E%3Cpath d=%22M4 5l3 3-3 3M8 11h4%22 stroke=%22%23f2b45a%22 stroke-width=%221.6%22 fill=%22none%22 stroke-linecap=%22round%22/%3E%3C/svg%3E">
+<title>Session Terminal</title>
+<link rel="stylesheet" href="/vendor/xterm.css">
+<script src="/vendor/xterm.js"></script>
+<script src="/vendor/addon-fit.js"></script>
+<script src="/vendor/addon-web-links.js"></script>
+<style>
+  /* Colour carries status only: green = open here, amber = active elsewhere.
+     Everything else is ink, chrome and three greys. */
+  :root {
+    --ink: #12181c;            /* the terminal panel */
+    --chrome: #1a2126;         /* window chrome when there is no vibrancy */
+    --chrome-tint: #1a2126;
+    --raise: rgba(255, 255, 255, .07);
+    --raise-2: rgba(255, 255, 255, .11);
+    --line: rgba(255, 255, 255, .09);
+    --text: #e4eae8; --muted: #9aa8a8; --faint: #73817f;
+    --live: #5fd38d; --elsewhere: #f2b45a; --danger: #ff8a7a;
+    --strip: 0px;              /* height of the blended title bar (native app only) */
+    --rail: 19px;              /* x position of the timeline */
+    --ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  }
+  .native { --strip: 28px; --chrome-tint: rgba(24, 31, 36, .58); }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; color: var(--text); background: var(--chrome);
+    font: 13px/1.35 var(--ui); overflow: hidden; -webkit-font-smoothing: antialiased; }
+  .native, .native body { background: transparent; }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: default; }
+  :focus-visible { outline: 2px solid rgba(228, 234, 232, .55); outline-offset: 1px; }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .13); border-radius: 4px;
+    border: 2px solid transparent; background-clip: content-box; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, .24); background-clip: content-box; }
+
+  .app { display: grid; grid-template-columns: 300px 1fr; grid-template-rows: 100%; height: 100vh; }
+  .app.collapsed { grid-template-columns: 0 1fr; }
+  .app.collapsed aside { visibility: hidden; }
+  aside, main { min-height: 0; min-width: 0; overflow: hidden; display: flex; flex-direction: column;
+    background: var(--chrome-tint); }
+
+  /* ---------------------------------------------------------- sidebar */
+  aside { border-right: 1px solid var(--line); padding-top: var(--strip); }
+  .side-top { padding: 12px 12px 6px; display: flex; flex-direction: column; gap: 8px; }
+  .row { display: flex; gap: 8px; align-items: center; }
+
+  .search { position: relative; flex: 1; min-width: 0; }
+  .search svg { position: absolute; left: 9px; top: 50%; transform: translateY(-50%); color: var(--faint); pointer-events: none; }
+  .search kbd { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); font: 11px var(--ui);
+    color: var(--faint); pointer-events: none; }
+  .search input:focus + kbd, .search input:not(:placeholder-shown) + kbd { display: none; }
+  input { font: inherit; color: var(--text); background: var(--raise); border: 1px solid transparent;
+    border-radius: 8px; padding: 6px 10px; width: 100%; }
+  .search input { padding-left: 30px; }
+  input::placeholder { color: var(--faint); }
+  input:focus { outline: none; border-color: rgba(228, 234, 232, .4); background: rgba(0, 0, 0, .22); }
+
+  .btn { border-radius: 8px; padding: 6px 11px; background: var(--raise); white-space: nowrap; }
+  .btn:hover { background: var(--raise-2); }
+  .btn.primary { background: var(--text); color: var(--ink); font-weight: 600; }
+  .btn.primary:hover { background: #fff; }
+
+  .scope { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 2px; }
+  select { font: inherit; font-size: 12px; color: var(--muted); background: transparent; border: 0; padding: 2px 16px 2px 0;
+    max-width: 100%; appearance: none; -webkit-appearance: none; text-overflow: ellipsis;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M1 1l3 3 3-3' stroke='%2394a2a3' fill='none' stroke-width='1.3' stroke-linecap='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 2px center; }
+  select:hover { color: var(--text); }
+  select:focus { outline: none; color: var(--text); }
+  .searchinfo { color: var(--muted); font-size: 12px; display: none; padding: 0 2px; }
+  .searchinfo button { color: var(--text); text-decoration: underline; }
+
+  .newbox { display: none; flex-direction: column; gap: 8px; padding: 10px; background: rgba(0, 0, 0, .22);
+    border: 1px solid var(--line); border-radius: 10px; }
+  .newbox.open { display: flex; }
+  .newbox label { color: var(--muted); font-size: 12px; }
+  .error { color: var(--danger); font-size: 12px; }
+  .error:empty { display: none; }
+
+  /* the timeline: every chat is a point on one vertical line */
+  .list { flex: 1; overflow-y: auto; padding: 2px 6px 18px; }
+  .day { position: relative; padding: 14px 8px 5px 34px; color: var(--muted); font-size: 12px; font-weight: 600; }
+  .item { position: relative; display: block; padding: 6px 8px 7px 34px; border-radius: 8px; }
+  .day::before, .item::before { content: ""; position: absolute; left: calc(var(--rail) - 6px); top: 0; bottom: 0;
+    width: 1px; background: var(--line); }
+  .list > :first-child::before { top: 50%; }
+  .item:hover { background: var(--raise); }
+  .item.active { background: var(--raise-2); }
+  .node { position: absolute; left: calc(var(--rail) - 6px); top: 14px; width: 5px; height: 5px; margin: -2.5px 0 0 -2px;
+    border-radius: 50%; background: var(--faint); }
+  .node.live { width: 9px; height: 9px; margin: -4.5px 0 0 -4px; background: var(--live);
+    box-shadow: 0 0 0 3px rgba(95, 211, 141, .18); }
+  .node.elsewhere { width: 9px; height: 9px; margin: -4.5px 0 0 -4px; background: var(--chrome);
+    border: 1.5px solid var(--elsewhere); }
+  .node.ended { width: 9px; height: 9px; margin: -4.5px 0 0 -4px; background: var(--faint); }
+  .line1 { display: flex; align-items: baseline; gap: 8px; }
+  .title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+  .when { flex: none; color: var(--faint); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .line2 { display: flex; align-items: center; gap: 6px; min-height: 17px; }
+  .where { flex: 1; min-width: 0; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .actions { display: none; gap: 2px; flex: none; }
+  .item:hover .actions, .actions.show { display: flex; }
+  .actions button { color: var(--muted); width: 20px; height: 17px; border-radius: 5px; font-size: 12px; line-height: 1; }
+  .actions button:hover { color: var(--text); background: var(--raise-2); }
+  .actions button.pinned { color: var(--text); }
+  .item:not(:hover) .actions.show button:not(.pinned) { display: none; }
+  .rename { padding: 2px 6px; border-radius: 6px; font-weight: 500; }
+  .empty { color: var(--muted); padding: 16px 10px; }
+
+  /* ------------------------------------------------------------- main */
+  .strip { height: var(--strip); flex: none; display: flex; align-items: center; justify-content: center;
+    color: var(--faint); font-size: 12px; padding: 0 90px; white-space: nowrap; overflow: hidden; }
+  .strip span { overflow: hidden; text-overflow: ellipsis; }
+  .tabs { display: flex; align-items: center; gap: 4px; padding: 8px 10px 8px 8px; min-height: 44px; overflow-x: auto; flex: none; }
+  .native .tabs { padding-top: 2px; min-height: 38px; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .toggle { flex: none; width: 28px; height: 28px; border-radius: 8px; color: var(--muted); display: grid; place-items: center; }
+  .toggle:hover { background: var(--raise); color: var(--text); }
+  .tab { flex: 0 1 220px; min-width: 90px; display: flex; align-items: center; gap: 7px; height: 28px; padding: 0 4px 0 10px;
+    border-radius: 8px; color: var(--muted); white-space: nowrap; }
+  .tab:hover { background: var(--raise); }
+  .tab.active { background: var(--raise-2); color: var(--text); }
+  .tab .pip { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
+  .tab .pip.live { background: var(--live); }
+  .tab .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .tab .x { flex: none; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 6px; color: var(--faint); visibility: hidden; }
+  .tab:hover .x, .tab.active .x, .tab .x.confirm { visibility: visible; }
+  .tab .x:hover { color: var(--text); background: var(--raise-2); }
+  .tab .x.confirm { color: var(--danger); font-size: 12px; }
+
+  .stage { flex: 1; position: relative; margin: 0 10px 10px 0; min-height: 0; background: var(--ink);
+    border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .app.collapsed .stage { margin-left: 10px; }
+  .pane { position: absolute; inset: 0 0 8px 0; padding: 10px 4px 0 14px; display: none; }
+  .pane.active { display: block; }
+  .xterm .xterm-viewport { background-color: transparent !important; }
+
+  .welcome { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 32px; }
+  .welcome > div { max-width: 400px; }
+  .welcome h1 { font-size: 22px; font-weight: 650; letter-spacing: -.015em; margin: 0 0 10px; }
+  .welcome p { color: var(--muted); margin: 0 0 18px; line-height: 1.5; }
+  .legend { display: grid; grid-template-columns: 18px 1fr; gap: 9px 8px; align-items: center; color: var(--muted); margin: 0 0 20px; }
+  .legend i { justify-self: center; width: 9px; height: 9px; border-radius: 50%; }
+  .legend .l1 { background: var(--live); box-shadow: 0 0 0 3px rgba(95, 211, 141, .18); }
+  .legend .l2 { border: 1.5px solid var(--elsewhere); }
+  .keys { color: var(--faint); font-size: 12px; display: flex; gap: 18px; flex-wrap: wrap; }
+  kbd.k { font: 11px var(--ui); color: var(--muted); background: var(--raise); border-radius: 5px; padding: 2px 6px; margin-right: 5px; }
+
+  @media (max-width: 720px) { .app { grid-template-columns: 240px 1fr; } }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <aside>
+    <div class="side-top">
+      <div class="row">
+        <div class="search">
+          <svg width="13" height="13" viewBox="0 0 13 13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="5.5" cy="5.5" r="4"/><path d="M8.6 8.6L12 12"/></svg>
+          <input id="search" placeholder="Search chats" spellcheck="false" autocomplete="off" aria-label="Search chats">
+          <kbd>⌘K</kbd>
+        </div>
+        <button class="btn primary" id="newBtn" title="Start a new chat">New chat</button>
+      </div>
+      <div class="newbox" id="newBox">
+        <label for="newCwd">Folder to work in</label>
+        <input id="newCwd" list="cwdList" spellcheck="false">
+        <datalist id="cwdList"></datalist>
+        <div class="row">
+          <button class="btn primary" id="startClaude">Start Claude</button>
+          <button class="btn" id="startShell">Open a plain shell</button>
+        </div>
+        <div class="error" id="newErr"></div>
+      </div>
+      <div class="scope"><select id="folder" aria-label="Show chats from"></select></div>
+      <div class="searchinfo" id="searchInfo"></div>
+    </div>
+    <div class="list" id="list"><div class="empty">Loading your chats…</div></div>
+  </aside>
+  <main>
+    <div class="strip"><span id="stripTitle"></span></div>
+    <div class="tabs" id="tabs">
+      <button class="toggle" id="toggle" title="Show or hide the sidebar" aria-label="Show or hide the sidebar">
+        <svg width="16" height="14" viewBox="0 0 16 14" fill="none" stroke="currentColor" stroke-width="1.3"><rect x=".65" y=".65" width="14.7" height="12.7" rx="3"/><path d="M5.5 1v12"/></svg>
+      </button>
+    </div>
+    <div class="stage" id="stage">
+      <div class="welcome" id="welcome"><div>
+        <h1>Pick a chat to reopen it</h1>
+        <p>Every Claude chat you have had is on the left, newest first. Press Enter in the search box to search inside them.</p>
+        <div class="legend">
+          <i class="l1"></i><span>Open in this window</span>
+          <i class="l2"></i><span>Changed in the last 10 minutes, so probably open in another terminal</span>
+        </div>
+        <div class="keys"><span><kbd class="k">⌘K</kbd>Search</span><span><kbd class="k">⇧↩</kbd>New line in a prompt</span></div>
+      </div></div>
+    </div>
+  </main>
+</div>
+
+<script>
+(() => {
+  const hash = new URLSearchParams(location.hash.slice(1));
+  const TOKEN = hash.get("t") || sessionStorage.getItem("st-token") || "";
+  if (TOKEN) sessionStorage.setItem("st-token", TOKEN);
+
+  const $ = (id) => document.getElementById(id);
+  const state = {
+    sessions: [], meta: { pins: [], names: {} }, home: "",
+    terms: [], panes: {}, active: null,
+    filter: "", folder: "", searchIds: null, renaming: null,
+  };
+
+  async function api(path, opts = {}) {
+    const res = await fetch(path, { ...opts, headers: { "X-Token": TOKEN, "Content-Type": "application/json", ...(opts.headers || {}) } });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || res.statusText);
+    return data;
+  }
+
+  // ------------------------------------------------------------- helpers
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const shortPath = (p) => !p ? "Unknown folder" : (state.home && p.startsWith(state.home) ? "~" + p.slice(state.home.length) : p);
+  const folderName = (p) => !p ? "?" : p.split("/").filter(Boolean).pop() || p;
+  function titleOf(s) {
+    return state.meta.names[s.id] || s.custom || s.ai || (s.first || "").split("\n")[0] || "Untitled chat";
+  }
+  function when(t) {
+    const d = Date.now() / 1000 - t;
+    if (d < 60) return "now";
+    if (d < 3600) return Math.floor(d / 60) + "m";
+    if (d < 86400) return Math.floor(d / 3600) + "h";
+    const dt = new Date(t * 1000);
+    if (d < 6 * 86400) return dt.toLocaleDateString(undefined, { weekday: "short" });
+    return dt.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  }
+  const fullWhen = (t) => new Date(t * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  function bucket(t) {
+    const now = new Date();
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() / 1000;
+    if (t >= start) return "Today";
+    if (t >= start - 86400) return "Yesterday";
+    if (t >= start - 6 * 86400) return "Earlier this week";
+    if (t >= start - 29 * 86400) return "This month";
+    return "Older";
+  }
+  const liveTermFor = (sid) => state.terms.find((t) => t.session_id === sid && t.alive);
+
+  // ------------------------------------------------------------ sidebar
+  function render(force) {
+    if (state.renaming && !force) return;
+    const list = $("list");
+    const f = state.filter.toLowerCase();
+    const visible = state.sessions.filter((s) => {
+      if (state.folder && s.cwd !== state.folder) return false;
+      if (state.searchIds) return state.searchIds.has(s.id);
+      if (!f) return true;
+      return (titleOf(s) + " " + (s.first || "") + " " + (s.cwd || "")).toLowerCase().includes(f);
+    });
+
+    const pins = state.meta.pins;
+    const groups = [];
+    const openNow = state.terms.filter((t) => !t.session_id || !state.sessions.some((s) => s.id === t.session_id));
+    const pinned = visible.filter((s) => pins.includes(s.id)).sort((a, b) => pins.indexOf(a.id) - pins.indexOf(b.id));
+    if (pinned.length) groups.push(["Pinned", pinned]);
+    for (const s of visible.filter((x) => !pins.includes(x.id))) {
+      const b = bucket(s.mtime);
+      const g = groups.find((x) => x[0] === b);
+      g ? g[1].push(s) : groups.push([b, [s]]);
+    }
+
+    let html = "";
+    if (openNow.length && !state.searchIds && !f) {
+      html += `<div class="day">Open now</div>`;
+      for (const t of openNow) {
+        html += `<div class="item ${state.active === t.id ? "active" : ""}" data-term="${t.id}">
+          <i class="node ${t.alive ? "live" : "ended"}"></i>
+          <div class="line1"><div class="title">${esc(t.label || (t.kind === "shell" ? "Shell" : "New chat"))}</div></div>
+          <div class="line2"><div class="where">${esc(shortPath(t.cwd))}</div></div></div>`;
+      }
+    }
+    for (const [name, items] of groups) {
+      html += `<div class="day">${name}</div>`;
+      for (const s of items) {
+        const term = liveTermFor(s.id);
+        const elsewhere = !term && Date.now() / 1000 - s.mtime < 600;
+        const isPinned = pins.includes(s.id);
+        const active = term && state.active === term.id;
+        const titleHtml = state.renaming === s.id
+          ? `<input class="rename" data-rename="${s.id}" value="${esc(titleOf(s))}" aria-label="Chat name">`
+          : `<div class="title">${esc(titleOf(s))}</div><div class="when" title="${esc(fullWhen(s.mtime))}">${when(s.mtime)}</div>`;
+        html += `<div class="item ${active ? "active" : ""}" data-session="${s.id}" title="${esc((s.first || "").slice(0, 280))}">
+          <i class="node ${term ? "live" : elsewhere ? "elsewhere" : ""}"></i>
+          <div class="line1">${titleHtml}</div>
+          <div class="line2"><div class="where">${esc(folderName(s.cwd))}</div>
+            <div class="actions ${isPinned ? "show" : ""}">
+              <button data-ren="${s.id}" title="Rename" aria-label="Rename">✎</button>
+              <button data-pin="${s.id}" class="${isPinned ? "pinned" : ""}" title="${isPinned ? "Unpin" : "Pin to the top"}" aria-label="${isPinned ? "Unpin" : "Pin to the top"}">${isPinned ? "★" : "☆"}</button>
+            </div></div></div>`;
+      }
+    }
+    if (!html) html = `<div class="empty">${state.sessions.length ? "No chats match. Press Enter to search inside them." : "No saved chats yet. Start one with New chat."}</div>`;
+    list.innerHTML = html;
+    const r = list.querySelector("[data-rename]");
+    if (r) { r.focus(); r.select(); }
+  }
+
+  function renderFolders() {
+    const counts = {};
+    for (const s of state.sessions) if (s.cwd) counts[s.cwd] = (counts[s.cwd] || 0) + 1;
+    const folders = Object.keys(counts).sort((a, b) => counts[b] - counts[a]);
+    $("folder").innerHTML = `<option value="">All folders, ${state.sessions.length} chats</option>` +
+      folders.map((p) => `<option value="${esc(p)}" ${p === state.folder ? "selected" : ""}>${esc(shortPath(p))}, ${counts[p]}</option>`).join("");
+    $("cwdList").innerHTML = folders.map((p) => `<option value="${esc(p)}">`).join("");
+    if (!$("newCwd").value) $("newCwd").value = folders[0] || state.home;
+  }
+
+  async function loadSessions() {
+    try {
+      const data = await api("/api/sessions");
+      state.sessions = data.sessions; state.meta = data.meta; state.home = data.home;
+      renderFolders(); render(); renderTabs();
+    } catch (e) {
+      $("list").innerHTML = `<div class="empty error">Could not load your chats (${esc(e.message)}). Open Session Terminal from its app or with start.sh so the page gets its key.</div>`;
+    }
+  }
+
+  // ----------------------------------------------------------- terminals
+  function tabLabel(t) {
+    if (t.session_id) {
+      const s = state.sessions.find((x) => x.id === t.session_id);
+      if (s) return titleOf(s);
+    }
+    return t.label || (t.kind === "shell" ? "Shell in " + folderName(t.cwd) : "New chat in " + folderName(t.cwd));
+  }
+
+  function renderTabs() {
+    const bar = $("tabs");
+    bar.querySelectorAll(".tab").forEach((el) => el.remove());
+    for (const t of state.terms) {
+      const el = document.createElement("div");
+      el.className = "tab" + (state.active === t.id ? " active" : "");
+      el.dataset.term = t.id;
+      el.title = shortPath(t.cwd);
+      el.innerHTML = `<i class="pip ${t.alive ? "live" : ""}"></i><span class="t">${esc(tabLabel(t))}</span><button class="x" data-close="${t.id}" title="Close" aria-label="Close">×</button>`;
+      bar.appendChild(el);
+    }
+    $("welcome").style.display = state.terms.length ? "none" : "flex";
+    const cur = state.terms.find((t) => t.id === state.active);
+    $("stripTitle").textContent = cur ? shortPath(cur.cwd) : "Session Terminal";
+    document.title = cur ? tabLabel(cur) : "Session Terminal";
+  }
+
+  function ensurePane(t) {
+    if (state.panes[t.id]) return state.panes[t.id];
+    const el = document.createElement("div");
+    el.className = "pane";
+    $("stage").appendChild(el);
+    const term = new Terminal({
+      fontFamily: '"SF Mono", "JetBrains Mono", Menlo, Monaco, monospace', fontSize: 13, lineHeight: 1.2,
+      cursorBlink: true, scrollback: 10000, allowProposedApi: true, macOptionIsMeta: false,
+      theme: { background: "#12181c", foreground: "#e4eae8", cursor: "#f2b45a", cursorAccent: "#12181c",
+               selectionBackground: "rgba(228,234,232,.22)" },
+    });
+    const fit = new FitAddon.FitAddon();
+    term.loadAddon(fit);
+    if (window.WebLinksAddon) term.loadAddon(new WebLinksAddon.WebLinksAddon((e, uri) => window.open(uri, "_blank", "noopener")));
+    term.open(el);
+    const pane = { el, term, fit, ws: null, id: t.id };
+    state.panes[t.id] = pane;
+
+    const send = (obj) => { if (pane.ws && pane.ws.readyState === 1) pane.ws.send(JSON.stringify(obj)); };
+    term.onData((d) => send({ t: "in", d }));
+    term.onResize(({ cols, rows }) => send({ t: "resize", cols, rows }));
+    // Shift+Enter = new line inside Claude's prompt, like iTerm's setup.
+    term.attachCustomKeyEventHandler((ev) => {
+      if (ev.type === "keydown" && ev.key === "Enter" && ev.shiftKey) { send({ t: "in", d: "\x1b\r" }); return false; }
+      return true;
+    });
+    connect(pane);
+    return pane;
+  }
+
+  function connect(pane) {
+    const ws = new WebSocket(`ws://${location.host}/ws?term=${pane.id}&token=${encodeURIComponent(TOKEN)}`);
+    ws.binaryType = "arraybuffer";
+    pane.ws = ws;
+    ws.onopen = () => {
+      pane.term.reset();
+      ws.send(JSON.stringify({ t: "resize", cols: pane.term.cols, rows: pane.term.rows }));
+    };
+    ws.onmessage = (ev) => pane.term.write(new Uint8Array(ev.data));
+    ws.onclose = () => {
+      if (state.panes[pane.id] === pane && state.terms.some((t) => t.id === pane.id && t.alive)) {
+        setTimeout(() => state.panes[pane.id] === pane && connect(pane), 1000);
+      }
+    };
+  }
+
+  function refit() { const p = state.panes[state.active]; if (p) try { p.fit.fit(); } catch (_) {} }
+
+  function activate(id) {
+    state.active = id;
+    for (const [pid, p] of Object.entries(state.panes)) p.el.classList.toggle("active", pid === id);
+    const t = state.terms.find((x) => x.id === id);
+    if (t) {
+      const pane = ensurePane(t);
+      pane.el.classList.add("active");
+      requestAnimationFrame(() => { refit(); pane.term.focus(); });
+    }
+    renderTabs(); render();
+  }
+
+  async function loadTerms() {
+    try {
+      const data = await api("/api/terms");
+      state.terms = data.terms.sort((a, b) => a.created - b.created);
+      for (const id of Object.keys(state.panes)) {
+        if (!state.terms.some((t) => t.id === id)) { state.panes[id].ws?.close(); state.panes[id].term.dispose(); state.panes[id].el.remove(); delete state.panes[id]; }
+      }
+      if (state.active && !state.terms.some((t) => t.id === state.active)) state.active = null;
+      if (!state.active && state.terms.length) activate(state.terms[state.terms.length - 1].id);
+      else { renderTabs(); render(); }
+    } catch (_) {}
+  }
+
+  async function openTerm(body) {
+    const t = await api("/api/terms", { method: "POST", body: JSON.stringify(body) });
+    if (!state.terms.some((x) => x.id === t.id)) state.terms.push(t);
+    activate(t.id);
+    return t;
+  }
+
+  async function closeTerm(id) {
+    await api(`/api/terms/${id}`, { method: "DELETE" }).catch(() => {});
+    await loadTerms();
+  }
+
+  // -------------------------------------------------------------- events
+  $("list").addEventListener("click", async (ev) => {
+    const pin = ev.target.closest("[data-pin]");
+    if (pin) {
+      ev.stopPropagation();
+      const id = pin.dataset.pin;
+      state.meta = await api("/api/meta", { method: "POST", body: JSON.stringify({ id, pinned: !state.meta.pins.includes(id) }) });
+      return render();
+    }
+    const ren = ev.target.closest("[data-ren]");
+    if (ren) { ev.stopPropagation(); state.renaming = ren.dataset.ren; return render(true); }
+    if (ev.target.closest("[data-rename]")) return;
+    const termItem = ev.target.closest("[data-term]");
+    if (termItem) return activate(termItem.dataset.term);
+    const item = ev.target.closest("[data-session]");
+    if (!item) return;
+    const s = state.sessions.find((x) => x.id === item.dataset.session);
+    const live = liveTermFor(s.id);
+    if (live) return activate(live.id);
+    try { await openTerm({ kind: "resume", session_id: s.id, cwd: s.cwd || state.home }); }
+    catch (e) { notice(e.message); }
+  });
+
+  $("list").addEventListener("keydown", async (ev) => {
+    const input = ev.target.closest("[data-rename]");
+    if (!input) return;
+    if (ev.key === "Escape") { state.renaming = null; return render(true); }
+    if (ev.key === "Enter") {
+      state.meta = await api("/api/meta", { method: "POST", body: JSON.stringify({ id: input.dataset.rename, name: input.value }) });
+      state.renaming = null; render(); renderTabs();
+    }
+  });
+  $("list").addEventListener("focusout", (ev) => {
+    if (ev.target.closest("[data-rename]")) setTimeout(() => { if (state.renaming) { state.renaming = null; render(); } }, 150);
+  });
+
+  function notice(msg) {
+    const box = document.createElement("div");
+    box.className = "empty error"; box.textContent = msg;
+    $("list").prepend(box); setTimeout(() => box.remove(), 5000);
+  }
+
+  $("tabs").addEventListener("click", (ev) => {
+    if (ev.target.closest("#toggle")) {
+      $("app").classList.toggle("collapsed");
+      return setTimeout(refit, 50);
+    }
+    const x = ev.target.closest("[data-close]");
+    if (x) {
+      ev.stopPropagation();
+      const t = state.terms.find((y) => y.id === x.dataset.close);
+      if (t && t.alive && !x.classList.contains("confirm")) {
+        x.classList.add("confirm"); x.textContent = "End?"; x.title = "Click again to end this session";
+        return setTimeout(() => { x.classList.remove("confirm"); x.textContent = "×"; x.title = "Close"; }, 3000);
+      }
+      return closeTerm(x.dataset.close);
+    }
+    const tab = ev.target.closest("[data-term]");
+    if (tab) activate(tab.dataset.term);
+  });
+
+  $("newBtn").onclick = () => {
+    const open = $("newBox").classList.toggle("open");
+    $("newErr").textContent = "";
+    if (open) { $("newCwd").focus(); $("newCwd").select(); }
+  };
+  async function startNew(kind) {
+    $("newErr").textContent = "";
+    try {
+      await openTerm({ kind, cwd: $("newCwd").value.trim() });
+      $("newBox").classList.remove("open");
+    } catch (e) { $("newErr").textContent = e.message; }
+  }
+  $("startClaude").onclick = () => startNew("new");
+  $("startShell").onclick = () => startNew("shell");
+  $("newCwd").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") startNew("new");
+    if (e.key === "Escape") $("newBox").classList.remove("open");
+  });
+
+  let filterTimer;
+  $("search").addEventListener("input", (e) => {
+    state.filter = e.target.value; state.searchIds = null; $("searchInfo").style.display = "none";
+    clearTimeout(filterTimer); filterTimer = setTimeout(render, 80);
+  });
+  $("search").addEventListener("keydown", async (e) => {
+    if (e.key === "Escape") { e.target.value = ""; state.filter = ""; clearSearch(); return; }
+    if (e.key !== "Enter") return;
+    const q = e.target.value.trim();
+    if (q.length < 2) return;
+    const info = $("searchInfo");
+    info.style.display = "block"; info.textContent = "Searching inside every chat…";
+    try {
+      const data = await api("/api/search?q=" + encodeURIComponent(q));
+      state.searchIds = new Set(data.ids);
+      info.innerHTML = `${data.ids.length} chat${data.ids.length === 1 ? "" : "s"} mention “${esc(q)}”. <button id="clearSearch">Show all chats</button>`;
+      $("clearSearch").onclick = () => { $("search").value = ""; state.filter = ""; clearSearch(); };
+      render();
+    } catch (err) { info.textContent = "Search did not finish: " + err.message; }
+  });
+  function clearSearch() { state.searchIds = null; $("searchInfo").style.display = "none"; render(); }
+
+  $("folder").onchange = (e) => { state.folder = e.target.value; render(); };
+
+  window.addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault(); e.stopPropagation();
+      $("app").classList.remove("collapsed");
+      $("search").focus(); $("search").select();
+    }
+  }, true);
+
+  window.addEventListener("resize", refit);
+
+  if (typeof Terminal === "undefined") {
+    $("welcome").innerHTML = `<div><p class="error">The terminal part did not load. Check that static/vendor/xterm.js is present.</p></div>`;
+  }
+  loadSessions().then(loadTerms);
+  setInterval(loadSessions, 20000);
+  setInterval(loadTerms, 4000);
+})();
+</script>
+</body>
+</html>

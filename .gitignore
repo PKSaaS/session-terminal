@@ -1,0 +1,5 @@
+build/
+dist/
+/Session Terminal.app/
+__pycache__/
+.DS_Store
