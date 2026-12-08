@@ -77,7 +77,96 @@ def load_meta():
         meta = {}
     meta.setdefault("pins", [])
     meta.setdefault("names", {})
+    meta.setdefault("groups", [])
+    meta.setdefault("agents", [])
     return meta
+
+
+def clean_agents(raw):
+    """Agents as the page sends them: a name, a skill, standing instructions and a folder."""
+    agents, seen = [], set()
+    for a in raw if isinstance(raw, list) else []:
+        if not isinstance(a, dict):
+            continue
+        aid = str(a.get("id") or "")
+        if not re.match(r"^[a-z0-9]{6,16}$", aid) or aid in seen:
+            continue
+        seen.add(aid)
+        skill = str(a.get("skill") or "").strip().lstrip("/")
+        agents.append({
+            "id": aid,
+            "name": (str(a.get("name") or "").strip() or "Agent")[:40],
+            "skill": skill[:80] if re.match(r"^[\w.:-]+$", skill) else "",
+            "prompt": str(a.get("prompt") or "").strip()[:4000],
+            "cwd": str(a.get("cwd") or "").strip()[:500],
+            # set when the agent is an existing chat that it keeps continuing
+            "session_id": a.get("session_id") if isinstance(a.get("session_id"), str) and UUID_RE.match(a["session_id"]) else "",
+            "color": a.get("color") if a.get("color") in GROUP_COLORS else "purple",
+            "tool": "codex" if a.get("tool") == "codex" else "claude",
+        })
+    return agents[:60]
+
+
+def list_skills(cwd):
+    """Names and one-line descriptions of the skills Claude would find from this folder."""
+    found = {}
+    roots = [HOME / ".claude" / "skills"]
+    if cwd and os.path.isdir(cwd):
+        roots.insert(0, Path(cwd) / ".claude" / "skills")
+    for root in roots:
+        try:
+            dirs = sorted(d for d in root.iterdir() if d.is_dir() or d.is_symlink())
+        except OSError:
+            continue
+        for d in dirs:
+            try:
+                with open(d / "SKILL.md", "r", errors="replace") as f:
+                    head = f.read(4000)
+            except OSError:
+                continue
+            name, desc = d.name, ""
+            if head.startswith("---"):
+                front = head.split("\n---", 1)[0]
+                m = re.search(r"^name:\s*(.+)$", front, re.M)
+                if m and re.match(r"^[\w.:-]+$", m.group(1).strip().strip("\"'")):
+                    name = m.group(1).strip().strip("\"'")
+                m = re.search(r"^description:\s*(.+)$", front, re.M)
+                if m:
+                    desc = m.group(1).strip().strip("\"'")[:200]
+            found.setdefault(name, {"name": name, "description": desc})
+    return sorted(found.values(), key=lambda x: x["name"].lower())
+
+
+GROUP_COLORS = ("grey", "blue", "red", "yellow", "green", "pink", "purple", "teal", "orange")
+
+
+def clean_groups(raw):
+    """Groups as the page sends them, reduced to what is safe to store.
+
+    A group is a named, coloured set of chats. A chat sits in one group at most.
+    """
+    groups, seen_ids, seen_chats = [], set(), set()
+    for g in raw if isinstance(raw, list) else []:
+        if not isinstance(g, dict):
+            continue
+        gid = str(g.get("id") or "")
+        if not re.match(r"^[a-z0-9]{6,16}$", gid) or gid in seen_ids:
+            continue
+        seen_ids.add(gid)
+        chats = []
+        for sid in g.get("sessions") or []:
+            if isinstance(sid, str) and UUID_RE.match(sid) and sid not in seen_chats:
+                seen_chats.add(sid)
+                chats.append(sid)
+        groups.append({
+            "id": gid,
+            "name": str(g.get("name") or "").strip()[:40],     # may be empty, as in Chrome
+            "color": g.get("color") if g.get("color") in GROUP_COLORS else "blue",
+            "collapsed": bool(g.get("collapsed")),
+            "pinned": bool(g.get("pinned")),
+            "sessions": chats,
+        })
+    return groups[:50]
 
 
 def write_private(path, text):
@@ -198,6 +287,59 @@ def describe(path, st):
     }
 
 
+# Codex keeps its chats elsewhere: ~/.codex/sessions/<y>/<m>/<d>/rollout-<time>-<id>.jsonl
+CODEX_HOME = Path(os.environ.get("CODEX_HOME") or HOME / ".codex")
+CODEX_ID_RE = re.compile(r"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$")
+
+
+def codex_first_prompts():
+    """First thing typed in each Codex chat, from Codex's own prompt history."""
+    firsts = {}
+    try:
+        with open(CODEX_HOME / "history.jsonl", "r", errors="replace") as fh:
+            for raw in fh:
+                try:
+                    obj = json.loads(raw)
+                except ValueError:
+                    continue
+                sid, text = obj.get("session_id"), obj.get("text")
+                if isinstance(sid, str) and isinstance(text, str) and sid not in firsts:
+                    firsts[sid] = text
+    except OSError:
+        pass
+    return firsts
+
+
+def codex_cwd(path):
+    """The folder a Codex chat ran in, from the first line of its file."""
+    try:
+        with open(path, "rb") as fh:
+            obj = json.loads(fh.readline(HEAD_BYTES))
+        cwd = (obj.get("payload") or {}).get("cwd")
+        return cwd if isinstance(cwd, str) else None
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def codex_files():
+    root = CODEX_HOME / "sessions"
+    if not root.is_dir():
+        return
+    for path in root.rglob("rollout-*.jsonl"):
+        m = CODEX_ID_RE.search(path.stem)
+        if m:
+            yield path, m.group(1)
+
+
+def describe_codex(path, sid, st, firsts):
+    first = firsts.get(sid) or ""
+    return {
+        "id": sid, "file": str(path), "tool": "codex", "cwd": codex_cwd(path),
+        "first": first[:300] or "Codex chat", "custom": None, "ai": None,
+        "mtime": st.st_mtime, "size": st.st_size,
+    }
+
+
 def scan_sessions():
     """All saved chats, newest first. Unchanged files come from the cache."""
     found = {}
@@ -220,6 +362,19 @@ def scan_sessions():
                     found[str(path)] = describe(path, st)
                 except OSError as exc:
                     log(f"skip {path}: {exc}")
+    firsts = None
+    for path, sid in codex_files():
+        try:
+            st = path.stat()
+        except OSError:
+            continue
+        cached = INDEX.get(str(path))
+        if cached and cached["mtime"] == st.st_mtime and cached["size"] == st.st_size:
+            found[str(path)] = cached
+            continue
+        if firsts is None:
+            firsts = codex_first_prompts()
+        found[str(path)] = describe_codex(path, sid, st, firsts)
     with INDEX_LOCK:
         INDEX.clear()
         INDEX.update(found)
@@ -244,8 +399,9 @@ def search_sessions(query):
         try:
             with open(item["file"], "rb") as fh:
                 for raw in fh:
-                    if (b'"type":"user"' in raw or b'"type":"assistant"' in raw) \
-                            and needle in raw.lower():
+                    said = (b'"message"' in raw) if item.get("tool") == "codex" else \
+                        (b'"type":"user"' in raw or b'"type":"assistant"' in raw)
+                    if said and needle in raw.lower():
                         hits.append(item["id"])
                         break
         except OSError:
@@ -256,7 +412,9 @@ def search_sessions(query):
 # ----------------------------------------------------------------- terminals
 
 class Term:
-    def __init__(self, kind, cwd, session_id=None, label=""):
+    def __init__(self, kind, cwd, session_id=None, label="", prompt="", tool="claude"):
+        self.tool = tool
+        self.link_checked = 0.0
         self.id = uuid.uuid4().hex[:12]
         self.kind = kind
         self.cwd = cwd
@@ -268,21 +426,33 @@ class Term:
         self.buf = bytearray()
         self.lock = threading.Lock()
         self.clients = set()
+        # Activity, to tell "working" from "finished, waiting for you".
+        self.last_in = 0.0        # last key press
+        self.last_out = 0.0       # last output
+        self.run_start = None     # start of the current stretch of output made without typing
+        self.working = False
+        self.attention = False    # finished, or asking something, and not looked at yet
 
         if kind == "shell":
             argv = [SHELL, "-l", "-i"]
-        elif kind == "resume":
-            argv = [SHELL, "-l", "-i", "-c",
-                    f"command claude --resume {session_id}; exec {SHELL} -l -i"]
-        else:  # new chat with a known id, so the sidebar can link it
-            argv = [SHELL, "-l", "-i", "-c",
-                    f"command claude --session-id {session_id}; exec {SHELL} -l -i"]
+        else:
+            # The first message travels in the environment, never inside the command text.
+            first = ' "$ST_FIRST_PROMPT"' if prompt else ""
+            if tool == "codex":
+                run = f"command codex resume {session_id}{first}" if kind == "resume" else f"command codex{first}"
+            elif kind == "resume":
+                run = f"command claude --resume {session_id}{first}"
+            else:  # new chat with a known id, so the sidebar can link it
+                run = f"command claude --session-id {session_id}{first}"
+            argv = [SHELL, "-l", "-i", "-c", f"{run}; exec {SHELL} -l -i"]
 
         env = {k: v for k, v in os.environ.items()
                if not k.startswith(("CLAUDECODE", "CLAUDE_CODE_"))}
         env.update(TERM="xterm-256color", COLORTERM="truecolor",
                    TERM_PROGRAM="SessionTerminal")
         env.setdefault("LANG", "en_US.UTF-8")
+        if prompt and kind in ("new", "resume"):
+            env["ST_FIRST_PROMPT"] = prompt if not prompt.startswith("-") else " " + prompt
 
         pid, fd = pty.fork()
         if pid == 0:
@@ -302,7 +472,37 @@ class Term:
         except OSError:
             pass
 
+    def _note_output(self):
+        """Claude at work prints without pause (its spinner). Three seconds of
+        output that is not an echo of typing means it is working; when that
+        stops, it is done or it is asking something."""
+        now = time.time()
+        if now - self.last_in < 1.5:            # an echo of what was just typed
+            self.last_out = now
+            return
+        if self.run_start is None or now - self.last_out > QUIET_SECONDS:
+            self.run_start = now
+        self.last_out = now
+        if now - self.run_start >= 3.0 and self.run_start - self.created > 8:   # not the start-up output
+            self.working = True
+            self.attention = False
+
+    def state(self):
+        if not self.alive:
+            return "ended"
+        if self.working and time.time() - self.last_out > QUIET_SECONDS:
+            self.working = False
+            self.run_start = None
+            self.attention = True
+        return "working" if self.working else "attention" if self.attention else "idle"
+
+    def seen(self):
+        self.attention = False
+
     def write(self, data):
+        if not TERMINAL_REPLY.match(data):     # a real key press, not the terminal answering a query
+            self.last_in = time.time()
+            self.attention = False
         if self.alive:
             try:
                 os.write(self.fd, data)
@@ -319,6 +519,7 @@ class Term:
                 data = b""
             if not data:
                 break
+            self._note_output()
             self._emit(data)
         try:
             _, status = os.waitpid(self.pid, 0)
@@ -361,12 +562,46 @@ class Term:
             except OSError:
                 pass
 
+    def link_codex(self):
+        """Codex picks its own chat id. Find the chat file it made for this tab."""
+        now = time.time()
+        if self.tool != "codex" or self.session_id or now - self.link_checked < 3 or now - self.created > 6 * 3600:
+            return
+        self.link_checked = now
+        taken = {t.session_id for t in list(TERMS.values())}
+        here = os.path.realpath(self.cwd)
+        best = None
+        for path, sid in codex_files():
+            try:
+                st = path.stat()
+            except OSError:
+                continue
+            born = getattr(st, "st_birthtime", st.st_mtime)
+            if sid in taken or born < self.created - 2 or (best and born >= best[0]):
+                continue
+            if os.path.realpath(codex_cwd(path) or "") == here:
+                best = (born, sid)
+        if best:
+            self.session_id = best[1]
+
     def info(self):
-        return {"id": self.id, "kind": self.kind, "cwd": self.cwd,
+        self.link_codex()
+        return {"id": self.id, "tool": self.tool, "kind": self.kind, "cwd": self.cwd,
                 "session_id": self.session_id, "label": self.label,
-                "alive": self.alive, "created": self.created,
+                "alive": self.alive, "created": self.created, "state": self.state(),
                 "exit_code": self.exit_code}
 
+
+def own_code():
+    try:
+        return hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+    except OSError:
+        return ""
+
+
+STARTED_WITH = own_code()     # to notice an update that still needs a restart
+QUIET_SECONDS = 2.5
+TERMINAL_REPLY = re.compile(rb"^(\x1b\[[?>]?[\d;]*[cRnty]|\x1b\[[IO]|\x1b[\]P].*)+$", re.S)
 
 TERMS = {}
 TERMS_LOCK = threading.Lock()
@@ -374,6 +609,7 @@ TERMS_LOCK = threading.Lock()
 
 def create_term(body):
     kind = body.get("kind")
+    tool = "codex" if body.get("tool") == "codex" else "claude"
     cwd = os.path.expanduser(body.get("cwd") or str(HOME))
     if not os.path.isdir(cwd):
         raise ValueError(f"folder not found: {cwd}")
@@ -386,12 +622,13 @@ def create_term(body):
                 if term.alive and term.session_id == session_id:
                     return term
     elif kind == "new":
-        session_id = str(uuid.uuid4())
+        session_id = str(uuid.uuid4()) if tool == "claude" else None   # Codex names its own chats
     elif kind == "shell":
         session_id = None
     else:
         raise ValueError("kind must be resume, new or shell")
-    term = Term(kind, cwd, session_id, str(body.get("label") or "")[:200])
+    prompt = str(body.get("prompt") or "").strip()[:8000] if kind in ("new", "resume") else ""
+    term = Term(kind, cwd, session_id, str(body.get("label") or "")[:200], prompt, tool)
     with TERMS_LOCK:
         TERMS[term.id] = term
     log(f"start {kind} {term.id} in {cwd}")
@@ -522,7 +759,9 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/api/sessions":
             meta = load_meta()
             return self.reply(200, {"sessions": scan_sessions(), "meta": meta,
-                                    "home": str(HOME)})
+                                    "home": str(HOME), "stale": own_code() != STARTED_WITH})
+        if url.path == "/api/skills":
+            return self.reply(200, {"skills": list_skills(os.path.expanduser(query.get("cwd", [""])[0]))})
         if url.path == "/api/search":
             q = query.get("q", [""])[0].strip()
             return self.reply(200, {"ids": search_sessions(q) if len(q) >= 2 else []})
@@ -545,6 +784,24 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, create_term(body).info())
             except (ValueError, OSError) as exc:
                 return self.reply(400, {"error": str(exc)})
+        m = re.match(r"^/api/terms/([0-9a-f]{12})/seen$", url.path)
+        if m:
+            term = TERMS.get(m.group(1))
+            if term:
+                term.seen()
+            return self.reply(200, {"ok": True})
+        if url.path == "/api/agents":
+            with META_LOCK:
+                meta = load_meta()
+                meta["agents"] = clean_agents(body.get("agents"))
+                save_meta(meta)
+            return self.reply(200, meta)
+        if url.path == "/api/groups":
+            with META_LOCK:
+                meta = load_meta()
+                meta["groups"] = clean_groups(body.get("groups"))
+                save_meta(meta)
+            return self.reply(200, meta)
         if url.path == "/api/meta":
             with META_LOCK:
                 meta = load_meta()

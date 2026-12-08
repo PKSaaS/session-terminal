@@ -11,8 +11,8 @@
 <script src="/vendor/addon-fit.js"></script>
 <script src="/vendor/addon-web-links.js"></script>
 <style>
-  /* Colour carries status only: green = open here, amber = active elsewhere.
-     Everything else is ink, chrome and three greys. */
+  /* Green = open here, amber = active elsewhere. The only other colours are
+     the ones you give your groups. Everything else is ink, chrome and greys. */
   :root {
     --ink: #12181c;            /* the terminal panel */
     --chrome: #1a2126;         /* window chrome when there is no vibrancy */
@@ -66,6 +66,13 @@
   .btn.primary { background: var(--text); color: var(--ink); font-weight: 600; }
   .btn.primary:hover { background: #fff; }
 
+  .toolswitch { display: flex; gap: 3px; padding: 3px; margin-top: 8px; border-radius: 10px; background: rgba(0, 0, 0, .25); }
+  .toolswitch button { flex: 1; height: 26px; border-radius: 7px; color: var(--muted); font-weight: 600; }
+  .toolswitch button:hover { color: var(--text); }
+  .toolswitch button.on { background: var(--text); color: var(--ink); }
+  .toolmark { font-size: 10px; font-weight: 700; letter-spacing: .03em; padding: 1px 4px; border-radius: 4px; flex: none;
+    color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
+  .tab.active .toolmark { color: rgba(18, 24, 28, .7); box-shadow: inset 0 0 0 1px rgba(18, 24, 28, .3); }
   .scope { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 2px; }
   select { font: inherit; font-size: 12px; color: var(--muted); background: transparent; border: 0; padding: 2px 16px 2px 0;
     max-width: 100%; appearance: none; -webkit-appearance: none; text-overflow: ellipsis;
@@ -91,7 +98,8 @@
     width: 1px; background: var(--line); }
   .list > :first-child::before { top: 50%; }
   .item:hover { background: var(--raise); }
-  .item.active { background: var(--raise-2); }
+  .item.active { background: rgba(255, 255, 255, .15); box-shadow: inset 3px 0 0 var(--text); }
+  .item.active .title { font-weight: 600; color: #fff; }
   .node { position: absolute; left: calc(var(--rail) - 6px); top: 14px; width: 5px; height: 5px; margin: -2.5px 0 0 -2px;
     border-radius: 50%; background: var(--faint); }
   .node.live { width: 9px; height: 9px; margin: -4.5px 0 0 -4px; background: var(--live);
@@ -125,9 +133,26 @@
   .tab { flex: 0 1 220px; min-width: 90px; display: flex; align-items: center; gap: 7px; height: 28px; padding: 0 4px 0 10px;
     border-radius: 8px; color: var(--muted); white-space: nowrap; }
   .tab:hover { background: var(--raise); }
-  .tab.active { background: var(--raise-2); color: var(--text); }
+  /* the tab you are in: a solid light pill, so it cannot be missed */
+  .tab.active { background: var(--text); color: var(--ink); font-weight: 600; }
+  .tab.active:hover { background: #fff; }
+  .tab.active .x { color: rgba(18, 24, 28, .6); }
+  .tab.active .x:hover { color: var(--ink); background: rgba(18, 24, 28, .12); }
+  .tab.active .pip.live { background: #1f9d55; }
+  .tab:not(.active) { opacity: .82; }
+  .tab:not(.active):hover, .tab.attention { opacity: 1; }
   .tab .pip { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
   .tab .pip.live { background: var(--live); }
+  .pip.working, .node.working { animation: pulse 1.1s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .25; } }
+  @media (prefers-reduced-motion: reduce) { .pip.working, .node.working { animation: none; } }
+  .hand { flex: none; font-size: 13px; line-height: 1; animation: wave 1.6s ease-in-out 3; transform-origin: 60% 90%; }
+  @keyframes wave { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-14deg); } 75% { transform: rotate(12deg); } }
+  @media (prefers-reduced-motion: reduce) { .hand { animation: none; } }
+  .tab.attention { color: var(--text); background: rgba(242, 180, 90, .16); }
+  .tab.pinned .hand { position: absolute; right: 1px; top: 1px; font-size: 10px; }
+  .item .hand { margin-right: 5px; }
+  .day.needs { color: var(--elsewhere); }
   .tab .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .tab .x { flex: none; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 6px; color: var(--faint); visibility: hidden; }
   .tab:hover .x, .tab.active .x, .tab .x.confirm { visibility: visible; }
@@ -153,6 +178,96 @@
   kbd.k { font: 11px var(--ui); color: var(--muted); background: var(--raise); border-radius: 5px; padding: 2px 6px; margin-right: 5px; }
 
   @media (max-width: 720px) { .app { grid-template-columns: 240px 1fr; } }
+  /* groups: a name and a colour for chats that belong together */
+  .c-blue { --g: #7aa7ff; } .c-purple { --g: #b79bff; } .c-pink { --g: #f58fc4; } .c-red { --g: #ff8a7a; }
+  .c-orange { --g: #f2a25a; } .c-teal { --g: #5cc8c8; } .c-grey { --g: #9aa8a8; } .c-yellow { --g: #f0cf5a; } .c-green { --g: #7fcf8f; }
+  .gchip.unnamed { width: 22px; padding: 0; justify-content: center; border-radius: 50%; }
+  .gchip.unnamed.collapsed b { display: none; }
+  .gpin { flex: none; width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: .75; }
+  .pinmark { color: var(--faint); font-size: 11px; font-weight: 400; }
+  .gdot { flex: none; width: 9px; height: 9px; border-radius: 3px; background: var(--g); }
+  .gchip { flex: none; height: 22px; padding: 0 8px; margin-left: 4px; border-radius: 6px; background: var(--g); color: #10161a;
+    font-size: 12px; font-weight: 600; display: flex; align-items: center; gap: 6px; max-width: 160px; white-space: nowrap; }
+  .gchip span { overflow: hidden; text-overflow: ellipsis; }
+  .gchip b { font-weight: 600; opacity: .7; }
+  .gchip.collapsed { background: transparent; color: var(--g); box-shadow: inset 0 0 0 1.5px var(--g); }
+  .tab.grouped { box-shadow: inset 0 -2px 0 var(--g); border-radius: 8px 8px 3px 3px; }
+  .tab.grouped.active { box-shadow: inset 0 -3px 0 var(--g); }
+  .tab.dragging { opacity: .4; }
+  .tab.pinned { flex: none; width: 34px; min-width: 0; padding: 0; justify-content: center; position: relative; }
+  .tab.pinned .ini { font-weight: 600; font-size: 12.5px; }
+  .tab.pinned .pip { position: absolute; right: 5px; top: 5px; width: 6px; height: 6px; }
+  .tab.pinned.arming { box-shadow: inset 0 0 0 1.5px var(--danger); color: var(--danger); }
+  .agentnode { width: 9px; height: 9px; margin: -4.5px 0 0 -4px; background: var(--g); border-radius: 3px; transform: rotate(45deg); }
+  .ghead .actions button.wide { width: auto; white-space: nowrap; flex: none; padding: 0 8px; height: 20px; color: var(--text); background: var(--raise-2); }
+  .modal { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, .45); display: grid; place-items: center; padding: 20px; }
+  .sheet { width: min(440px, 100%); max-height: 100%; overflow: auto; display: flex; flex-direction: column; gap: 12px; padding: 18px;
+    border-radius: 14px; background: #222b31; border: 1px solid var(--line); box-shadow: 0 20px 60px rgba(0, 0, 0, .55); }
+  .sheet h2 { margin: 0 0 2px; font-size: 15px; }
+  .sheet label { display: flex; flex-direction: column; gap: 5px; color: var(--muted); font-size: 12px; }
+  .sheet label em { font-style: normal; color: var(--faint); }
+  .sheet input, .sheet textarea { padding: 7px 9px; border-radius: 7px; border: 1px solid var(--line); background: rgba(0, 0, 0, .25);
+    color: var(--text); font: 13px/1.4 var(--ui); outline: none; resize: vertical; }
+  .sheet input:focus, .sheet textarea:focus { border-color: var(--muted); }
+  .sheet .skillnote { color: var(--faint); font-size: 12px; margin-top: -6px; min-height: 16px; }
+  .sheet .kind { display: flex; gap: 4px; padding: 3px; border-radius: 9px; background: rgba(0, 0, 0, .25); }
+  .sheet .kind button { flex: 1; padding: 6px 8px; border-radius: 7px; color: var(--muted); font-size: 12.5px; }
+  .sheet .kind button.on { background: var(--raise-2); color: var(--text); font-weight: 600; }
+  .sheet .chatpick { display: none; flex-direction: column; gap: 7px; }
+  .sheet.ischat .chatpick { display: flex; }
+  .sheet.ischat .newonly { display: none; }
+  .sheet .picked { color: var(--muted); font-size: 12.5px; }
+  .sheet .picked b { color: var(--text); } .sheet .picked span { color: var(--faint); }
+  .sheet .found { display: flex; flex-direction: column; max-height: 168px; overflow: auto; }
+  .sheet .found button { display: flex; gap: 10px; padding: 5px 8px; border-radius: 6px; text-align: left; }
+  .sheet .found button:hover { background: var(--raise-2); }
+  .sheet .found span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sheet .found i { font-style: normal; color: var(--faint); font-size: 12px; }
+  .sheet .found .none { color: var(--faint); font-size: 12px; padding: 4px 8px; }
+  .sheet .row { display: flex; gap: 8px; align-items: center; }
+  .btn.danger { color: var(--danger); }
+  .stale { display: none; margin-top: 8px; padding: 8px 10px; border-radius: 8px; font-size: 12px; line-height: 1.4;
+    color: var(--text); background: rgba(242, 180, 90, .16); border: 1px solid rgba(242, 180, 90, .4); }
+  .views { display: flex; flex-wrap: wrap; gap: 5px; padding: 8px 2px 2px; }
+  .vchip { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: 12px; max-width: 100%;
+    color: var(--muted); background: var(--raise); font-size: 12px; white-space: nowrap; }
+  .vchip span { overflow: hidden; text-overflow: ellipsis; }
+  .vchip b { font-weight: 400; color: var(--faint); }
+  .vchip:hover { color: var(--text); background: var(--raise-2); }
+  .vchip.on { color: #10161a; background: var(--text); font-weight: 600; }
+  .vchip.on b { color: rgba(16, 22, 26, .6); }
+  .vchip.on .gdot { box-shadow: 0 0 0 1px rgba(16, 22, 26, .35); }
+  .vchip.add { padding: 0; width: 24px; justify-content: center; font-size: 15px; }
+  .tab.drop, .gchip.drop, .ghead.drop, .vchip.drop { outline: 1.5px solid var(--text); outline-offset: -1px; }
+  .plus { flex: none; width: 26px; height: 26px; border-radius: 8px; color: var(--muted); font-size: 17px; line-height: 1; }
+  .plus:hover { background: var(--raise); color: var(--text); }
+  .day .daybtn { float: right; width: 20px; height: 17px; border-radius: 5px; color: var(--muted); font-size: 14px; line-height: 1; }
+  .day .daybtn:hover { background: var(--raise-2); color: var(--text); }
+  .ghead { position: relative; display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 14px; border-radius: 8px; cursor: default; }
+  .ghead:hover { background: var(--raise); }
+  .ghead .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .ghead .when { color: var(--faint); font-size: 12px; flex: none; }
+  .ghead .chev { color: var(--faint); width: 10px; text-align: center; flex: none; }
+  .ghead:hover .actions { display: flex; }
+  .ghead .actions button { width: 22px; }
+  .gtag { color: var(--g); margin-left: 6px; }
+  .hint { color: var(--faint); font-size: 12px; padding: 2px 10px 6px 34px; }
+  .menu { position: fixed; z-index: 50; min-width: 210px; max-width: 280px; padding: 5px; border-radius: 10px;
+    background: #222b31; border: 1px solid var(--line); box-shadow: 0 12px 34px rgba(0, 0, 0, .5); }
+  .menu hr { border: 0; border-top: 1px solid var(--line); margin: 5px 4px; }
+  .menu .mhead { color: var(--faint); font-size: 11.5px; padding: 4px 8px 3px; }
+  .menu .mitem { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 8px; border-radius: 6px; text-align: left; color: var(--text); }
+  .menu .mitem span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .menu .mitem:hover:not(:disabled) { background: var(--raise-2); }
+  .menu .mitem:disabled { color: var(--faint); }
+  .menu .mitem.danger { color: var(--danger); }
+  .menu .mitem kbd, .menu .mitem b { color: var(--faint); font: inherit; font-size: 12px; }
+  .menu input { width: 100%; margin: 3px 0; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--line);
+    background: rgba(0, 0, 0, .25); color: var(--text); font: inherit; outline: none; }
+  .menu input:focus { border-color: var(--muted); }
+  .menu .swatches { display: flex; gap: 7px; padding: 6px 8px; }
+  .menu .swatches button { width: 16px; height: 16px; border-radius: 50%; background: var(--g); }
+  .menu .swatches button.on { box-shadow: 0 0 0 2px #222b31, 0 0 0 3.5px var(--g); }
 </style>
 </head>
 <body>
@@ -177,8 +292,12 @@
         </div>
         <div class="error" id="newErr"></div>
       </div>
+      <div class="toolswitch" id="toolSwitch" role="tablist" aria-label="Which assistant">
+        <button data-tool="claude" role="tab">Claude</button><button data-tool="codex" role="tab">Codex</button></div>
       <div class="scope"><select id="folder" aria-label="Show chats from"></select></div>
       <div class="searchinfo" id="searchInfo"></div>
+      <div class="stale" id="stale" role="status"><b>Update installed.</b> Quit Session Terminal (⌘Q) and open it again to finish. Your open tabs come back. Until then, new features may not save.</div>
+      <div class="views" id="views" role="tablist" aria-label="Which chats to show"></div>
     </div>
     <div class="list" id="list"><div class="empty">Loading your chats…</div></div>
   </aside>
@@ -192,12 +311,13 @@
     <div class="stage" id="stage">
       <div class="welcome" id="welcome"><div>
         <h1>Pick a chat to reopen it</h1>
-        <p>Every Claude chat you have had is on the left, newest first. Press Enter in the search box to search inside them.</p>
+        <p>Every chat you have had is on the left, newest first. Switch between Claude and Codex at the top. Press Enter in the search box to search inside them.</p>
         <div class="legend">
           <i class="l1"></i><span>Open in this window</span>
           <i class="l2"></i><span>Changed in the last 10 minutes, so probably open in another terminal</span>
+          <span style="font-size:13px;line-height:1.3">✋</span><span>Claude finished or is asking you something. A blinking dot means it is still working.</span>
         </div>
-        <div class="keys"><span><kbd class="k">⌘K</kbd>Search</span><span><kbd class="k">⇧↩</kbd>New line in a prompt</span></div>
+        <div class="keys"><span><kbd class="k">⌘K</kbd>Search</span><span><kbd class="k">⇧↩</kbd>New line in a prompt</span><span><kbd class="k">⌘T</kbd>New tab</span><span><kbd class="k">⌘W</kbd>Close tab</span><span><kbd class="k">⌘1-9</kbd>Jump to a tab</span></div>
       </div></div>
     </div>
   </main>
@@ -210,10 +330,20 @@
   if (TOKEN) sessionStorage.setItem("st-token", TOKEN);
 
   const $ = (id) => document.getElementById(id);
+  const store = {
+    get(key, fallback) { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch (_) { return fallback; } },
+    set(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch (_) {} },
+  };
+  const COLORS = ["grey", "blue", "red", "yellow", "green", "pink", "purple", "teal", "orange"];
   const state = {
-    sessions: [], meta: { pins: [], names: {} }, home: "",
+    sessions: [], meta: { pins: [], names: {}, groups: [] }, home: "",
     terms: [], panes: {}, active: null,
     filter: "", folder: "", searchIds: null, renaming: null,
+    order: store.get("st-order", []),        // tab order, by terminal id
+    tool: store.get("st-tool", "claude") === "codex" ? "codex" : "claude",   // which assistant the sidebar shows and New chat starts
+    view: store.get("st-view", "all"),        // what the sidebar lists: "all", "pinned" or a group id
+    pinnedTerms: store.get("st-pinned-terms", []), // pinned plain shells, by terminal id
+    closed: [],                               // recently closed chats, for Cmd+Shift+T
   };
 
   async function api(path, opts = {}) {
@@ -222,6 +352,7 @@
     if (!res.ok) throw new Error(data.error || res.statusText);
     return data;
   }
+  const post = (path, body) => api(path, { method: "POST", body: JSON.stringify(body) });
 
   // ------------------------------------------------------------- helpers
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -249,33 +380,350 @@
     if (t >= start - 29 * 86400) return "This month";
     return "Older";
   }
+  const TOOL_NAME = { claude: "Claude", codex: "Codex" };
+  const toolOf = (s) => s?.tool === "codex" ? "codex" : "claude";
+  const mine = () => state.sessions.filter((s) => toolOf(s) === state.tool);   // chats of the chosen assistant
   const liveTermFor = (sid) => state.terms.find((t) => t.session_id === sid && t.alive);
+  const sessionById = (sid) => state.sessions.find((s) => s.id === sid);
+
+  // -------------------------------------------------------------- groups
+  const groups = () => state.meta.groups || [];
+  const groupOf = (sid) => sid ? groups().find((g) => g.sessions.includes(sid)) : undefined;
+  const groupById = (gid) => groups().find((g) => g.id === gid);
+  async function saveGroups() {
+    const mine = groups();                  // what is on screen stays the truth while it saves
+    try { state.meta = { ...(await post("/api/groups", { groups: mine })), groups: mine }; }
+    catch (e) { notice("Could not save groups: " + e.message); }
+    renderTabs(); render();
+  }
+  function setGroup(sid, gid) {            // gid null = take it out of its group
+    if (!sid) return;
+    for (const g of groups()) g.sessions = g.sessions.filter((x) => x !== sid);
+    const g = gid && groupById(gid);
+    if (g) g.sessions.push(sid);
+    return saveGroups();
+  }
+  async function createGroup(name, sid) {
+    const used = groups().map((g) => g.color);
+    const color = COLORS.slice(1).find((c) => !used.includes(c)) || COLORS[groups().length % COLORS.length];
+    const g = { id: Math.random().toString(36).slice(2, 10).padEnd(8, "0"), name: (name || "").trim(), color, collapsed: false, pinned: false, sessions: [] };
+    state.meta.groups = [...groups(), g];
+    if (sid) await setGroup(sid, g.id); else await saveGroups();
+    return g;
+  }
+  const groupName = (g) => g.name || "Unnamed group";
+  let saveTimer;
+  const saveGroupsSoon = () => { clearTimeout(saveTimer); saveTimer = setTimeout(saveGroups, 350); };
+  // Chrome's flow: the group exists at once, and its editor opens under its label with the name ready to type.
+  async function newGroupFor(sid, x, y) {
+    const g = await createGroup("", sid);
+    const el = document.querySelector(`.gchip[data-group="${g.id}"]`) || document.querySelector(`[data-ghead="${g.id}"]`);
+    const r = el?.getBoundingClientRect();
+    groupMenu(g.id, r ? r.left : x, r ? r.bottom + 6 : y);
+    return g;
+  }
+  function deleteGroup(gid) {
+    state.meta.groups = groups().filter((g) => g.id !== gid);
+    return saveGroups();
+  }
+  async function openGroup(g) {
+    const chats = g.sessions.map(sessionById).filter(Boolean).slice(0, 12);
+    let last = null;
+    for (const s of chats) {
+      const live = liveTermFor(s.id);
+      last = live || await openTerm({ kind: "resume", session_id: s.id, cwd: s.cwd || state.home }, false).catch(() => last);
+    }
+    if (g.collapsed) { g.collapsed = false; saveGroups(); }
+    if (last) activate(last.id);
+  }
+
+  // -------------------------------------------------------------- agents
+  // An agent is a saved way to start a chat: a skill, standing instructions and a folder.
+  const agents = () => state.meta.agents || [];
+  async function saveAgents(list) {
+    try { state.meta = { ...(await post("/api/agents", { agents: list })), groups: groups() }; }
+    catch (e) { notice(e.message === "not found" ? "Quit and reopen Session Terminal once to switch agents on." : "Could not save the agent: " + e.message); }
+    render();
+  }
+  const agentChat = (a) => a.session_id ? sessionById(a.session_id) : null;
+  function agentsHtml() {
+    let html = `<div class="ghead"><div class="title">Agents</div><div class="actions show"><button data-agentnew class="wide">+ New agent</button></div></div>`;
+    if (!agents().length) html += `<div class="empty">An agent is a named helper you can call any time. It can start a fresh chat with one of your skills, or be one of your existing chats that keeps everything it already knows. Make one with “+ New agent”, or right-click any chat and choose “Make it an agent”.</div>`;
+    for (const a of agents()) {
+      const chat = agentChat(a), term = chat && liveTermFor(chat.id);
+      const hand = term?.state === "attention" ? `<span class="hand" role="img" aria-label="Finished, waiting for you">✋</span>` : "";
+      const what = a.session_id ? (chat ? `continues “${esc(titleOf(chat))}”` : "its chat is gone") : (a.skill ? `<span class="gtag" style="margin-left:0">/${esc(a.skill)}</span> ` : "new chat each time, ") + esc(folderName(a.cwd || state.topFolder));
+      html += `<div class="item agent c-${a.color} ${term && state.active === term.id ? "active" : ""}" data-agent="${a.id}" title="${esc(a.session_id ? (chat?.first || "").slice(0, 280) : a.prompt.slice(0, 280))}">
+        <i class="node ${term ? "live" : "agentnode"} ${term?.state === "working" ? "working" : ""}"></i>
+        <div class="line1"><div class="title">${hand}${esc(a.name)}${(chat ? toolOf(chat) : a.tool) === "codex" ? ` <span class="toolmark">CX</span>` : ""}</div>${chat ? `<div class="when">${when(chat.mtime)}</div>` : ""}</div>
+        <div class="line2"><div class="where">${what}</div>
+          <div class="actions"><button data-agentedit="${a.id}" title="Edit" aria-label="Edit agent">✎</button></div></div></div>`;
+    }
+    return html;
+  }
+  async function runAgent(a, task) {
+    try {
+      if (a.session_id) {                       // the agent is a chat: carry on in it
+        const chat = agentChat(a);
+        if (!chat) return notice("This agent's chat no longer exists. Edit the agent to pick another one.");
+        const live = liveTermFor(chat.id);
+        if (live) {
+          activate(live.id);
+          if (task) state.panes[live.id]?.ws?.send(JSON.stringify({ t: "in", d: task }));   // typed in for you, not sent
+          return;
+        }
+        const prompt = task ? (a.skill ? "/" + a.skill + " " : "") + task : "";
+        return await openTerm({ kind: "resume", session_id: chat.id, cwd: chat.cwd || state.home, prompt });
+      }
+      const body = [a.prompt, task].filter(Boolean).join("\n\n");
+      const prompt = (a.skill && a.tool !== "codex" ? "/" + a.skill + (body ? " " : "") : "") + body;
+      await openTerm({ kind: "new", tool: a.tool === "codex" ? "codex" : "claude", cwd: a.cwd || store.get("st-last-cwd", "") || state.topFolder || state.home, prompt, label: a.name });
+    } catch (e) { notice(e.message); }
+  }
+  function agentLauncher(a, x, y) {
+    const chat = agentChat(a);
+    showMenu(x, y, [
+      { heading: a.name + (a.session_id ? (chat ? "  ·  continues its chat" : "") : a.skill ? "  /" + a.skill : "") },
+      { input: "", placeholder: a.session_id ? "What should it do next? Enter to send" : "What should it do? Enter to start", focus: true, action: (task) => runAgent(a, task) },
+      { label: a.session_id ? "Just open it" : a.prompt || a.skill ? "Start without a task" : "Start an empty chat", action: () => runAgent(a, "") },
+      "-",
+      { label: "Edit agent", action: () => agentEditor(a) },
+    ]);
+  }
+  function agentFromChat(sid) {
+    const s = sessionById(sid); if (!s) return;
+    const had = agents().find((a) => a.session_id === sid);
+    if (state.view !== "agents") setView("agents");
+    agentEditor(had || null, { session_id: sid, name: titleOf(s).slice(0, 40), cwd: s.cwd || "" });
+  }
+  function agentEditor(a, preset) {
+    const isNew = !a;
+    a = a || { ...preset, id: Math.random().toString(36).slice(2, 10).padEnd(8, "0"), name: "", skill: "", prompt: "", session_id: preset?.session_id || "", name: preset?.name || "", cwd: preset?.cwd || store.get("st-last-cwd", "") || state.topFolder || "", color: COLORS[1 + agents().length % 8], tool: preset?.session_id ? toolOf(sessionById(preset.session_id)) : state.tool };
+    let chatId = a.session_id || "";
+    closeMenu(); document.querySelector(".modal")?.remove();
+    const m = document.createElement("div");
+    m.className = "modal";
+    m.innerHTML = `<form class="sheet" autocomplete="off">
+      <h2>${isNew ? "New agent" : "Edit agent"}</h2>
+      <label>Name<input name="name" maxlength="40" placeholder="SEO agent" value="${esc(a.name)}" required></label>
+      <div class="kind"><button type="button" data-kind="new">Starts a new chat each time</button><button type="button" data-kind="chat">Is one of my existing chats</button></div>
+      <div class="chatpick"><div class="picked"></div>
+        <input name="find" placeholder="Search your chats by name" spellcheck="false" aria-label="Search your chats"><div class="found"></div></div>
+      <label class="newonly">Folder it works in<input name="cwd" list="cwdList" spellcheck="false" value="${esc(a.cwd)}"></label>
+      <label><span>Skill it starts with <em>optional</em></span><input name="skill" list="skillList" spellcheck="false" placeholder="pick one of your skills" value="${esc(a.skill)}"></label>
+      <datalist id="skillList"></datalist>
+      <div class="skillnote"></div>
+      <label class="newonly"><span>Standing instructions <em>optional, sent at the start of every chat</em></span><textarea name="prompt" rows="4" maxlength="4000" placeholder="Always answer in plain English and keep it short.">${esc(a.prompt)}</textarea></label>
+      <div class="row">${isNew ? "" : `<button type="button" class="btn danger" data-del>Delete</button>`}<span style="flex:1"></span>
+        <button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary">Save</button></div></form>`;
+    document.body.appendChild(m);
+    const f = m.querySelector("form"), note = m.querySelector(".skillnote");
+    let skills = [];
+    const describe = () => { const k = skills.find((x) => x.name === f.skill.value.trim().replace(/^\//, "")); note.textContent = k ? k.description : skills.length ? `${skills.length} skills found for this folder.` : "No skills found for this folder."; };
+    const loadSkills = async () => {
+      try { skills = (await api("/api/skills?cwd=" + encodeURIComponent(f.cwd.value.trim()))).skills; } catch (_) { skills = []; }
+      m.querySelector("#skillList").innerHTML = skills.map((k) => `<option value="${esc(k.name)}">${esc(k.description.slice(0, 90))}</option>`).join("");
+      describe();
+    };
+    if (a.tool === "codex") { f.skill.closest("label").style.display = "none"; note.style.display = "none"; f.querySelector("h2").textContent += " (Codex)"; }   // skills are a Claude thing
+    loadSkills(); f.cwd.addEventListener("change", loadSkills); f.skill.addEventListener("input", describe);
+    // new chat each time, or an existing chat that the agent keeps continuing
+    let kind = chatId ? "chat" : "new";
+    const paint = () => {
+      f.classList.toggle("ischat", kind === "chat");
+      m.querySelectorAll("[data-kind]").forEach((b) => b.classList.toggle("on", b.dataset.kind === kind));
+      const c = chatId && sessionById(chatId);
+      m.querySelector(".picked").innerHTML = c ? `Continues <b>${esc(titleOf(c))}</b> <span>${esc(folderName(c.cwd))}, ${when(c.mtime)}</span>` : "Pick the chat this agent should be. It keeps everything that chat already knows.";
+      const q = f.find.value.trim().toLowerCase();
+      const hits = mine().filter((x) => x.id !== chatId && (!q || (titleOf(x) + " " + (x.first || "")).toLowerCase().includes(q))).slice(0, 6);
+      m.querySelector(".found").innerHTML = hits.map((x) => `<button type="button" data-pick="${x.id}"><span>${esc(titleOf(x))}</span><i>${when(x.mtime)}</i></button>`).join("") || `<div class="none">No chat with that name.</div>`;
+    };
+    m.querySelectorAll("[data-kind]").forEach((b) => b.onclick = () => { kind = b.dataset.kind; paint(); if (kind === "chat" && !chatId) f.find.focus(); });
+    f.find.addEventListener("input", paint);
+    f.find.addEventListener("keydown", (e) => { if (e.key === "Enter") e.preventDefault(); });
+    m.querySelector(".found").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-pick]"); if (!b) return;
+      chatId = b.dataset.pick; const c = sessionById(chatId);
+      if (!f.name.value.trim()) f.name.value = titleOf(c).slice(0, 40);
+      f.cwd.value = c.cwd || f.cwd.value; f.find.value = ""; paint(); loadSkills();
+    });
+    paint();
+    const close = () => m.remove();
+    m.addEventListener("mousedown", (e) => { if (e.target === m) close(); });
+    m.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Escape") close(); });
+    m.querySelector("[data-cancel]").onclick = close;
+    const del = m.querySelector("[data-del]");
+    if (del) del.onclick = () => { close(); saveAgents(agents().filter((x) => x.id !== a.id)); };
+    f.addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (kind === "chat" && !chatId) return f.find.focus();
+      a.session_id = kind === "chat" ? chatId : "";
+      const next = { ...a, name: f.name.value.trim(), cwd: f.cwd.value.trim(), skill: f.skill.value.trim().replace(/^\//, ""), prompt: f.prompt.value.trim() };
+      close();
+      saveAgents(isNew ? [...agents(), next] : agents().map((x) => x.id === a.id ? next : x));
+    });
+    f.name.focus();
+  }
+
+  // ---------------------------------------------------------------- menu
+  // One small pop-up menu, used for tabs, group labels and chats.
+  function closeMenu() { document.querySelector(".menu")?.remove(); }
+  function showMenu(x, y, items) {
+    closeMenu();
+    const menu = document.createElement("div");
+    menu.className = "menu";
+    let first = null;
+    for (const it of items) {
+      if (it === "-") { menu.appendChild(Object.assign(document.createElement("hr"), {})); continue; }
+      if (it.heading) { const h = document.createElement("div"); h.className = "mhead"; h.textContent = it.heading; menu.appendChild(h); continue; }
+      if (it.input !== undefined) {
+        const input = document.createElement("input");
+        input.placeholder = it.placeholder || ""; input.value = it.input; input.spellcheck = false;
+        input.setAttribute("aria-label", it.placeholder || "Name");
+        input.addEventListener("keydown", (e) => {
+          e.stopPropagation();
+          if (e.key === "Enter" && (it.live || input.value.trim())) { closeMenu(); it.action?.(input.value.trim()); }
+          if (e.key === "Escape") closeMenu();
+        });
+        if (it.live) input.addEventListener("input", () => it.live(input.value));
+        menu.appendChild(input);
+        if (it.focus) first = input;
+        continue;
+      }
+      if (it.swatches) {
+        const row = document.createElement("div"); row.className = "swatches";
+        for (const c of COLORS) {
+          const b = document.createElement("button");
+          b.className = "c-" + c + (c === it.swatches ? " on" : ""); b.title = c; b.setAttribute("aria-label", c);
+          b.onclick = () => { row.querySelector(".on")?.classList.remove("on"); b.classList.add("on"); it.action(c); };
+          row.appendChild(b);
+        }
+        menu.appendChild(row); continue;
+      }
+      const b = document.createElement("button");
+      b.className = "mitem" + (it.danger ? " danger" : "") + (it.color ? " c-" + it.color : "");
+      b.innerHTML = (it.color ? `<i class="gdot"></i>` : "") + `<span>${esc(it.label)}</span>` + (it.checked ? `<b>✓</b>` : "") + (it.hint ? `<kbd>${esc(it.hint)}</kbd>` : "");
+      b.disabled = !!it.disabled;
+      b.onclick = () => { closeMenu(); it.action(); };
+      menu.appendChild(b);
+    }
+    document.body.appendChild(menu);
+    const r = menu.getBoundingClientRect();
+    menu.style.left = Math.max(6, Math.min(x, innerWidth - r.width - 6)) + "px";
+    menu.style.top = Math.max(6, Math.min(y, innerHeight - r.height - 6)) + "px";
+    if (first) { first.focus(); first.select(); }
+  }
+  document.addEventListener("mousedown", (e) => { if (!e.target.closest(".menu")) closeMenu(); }, true);
+  window.addEventListener("blur", closeMenu);
+
+  function groupChoices(sid, x, y) {
+    const cur = groupOf(sid);
+    const items = [];
+    if (!groups().length) items.push({ label: "Add to new group", action: () => newGroupFor(sid, x, y) });
+    else {
+      items.push({ heading: "Add to group" }, { label: "New group", action: () => newGroupFor(sid, x, y) });
+      for (const g of groups()) items.push({ label: groupName(g), color: g.color, checked: cur?.id === g.id, action: () => setGroup(sid, g.id) });
+    }
+    if (cur) items.push({ label: "Remove from group", action: () => setGroup(sid, null) });
+    if (sessionById(sid)) items.push("-", { label: agents().some((a) => a.session_id === sid) ? "Edit its agent" : "Make it an agent", action: () => agentFromChat(sid) });
+    return items;
+  }
+  // The group editor, as in Chrome: name, colours, then what you can do with the group.
+  function groupMenu(gid, x, y) {
+    const g = groupById(gid); if (!g) return;
+    showMenu(x, y, [
+      { input: g.name, placeholder: "Name this group", focus: true, live: (v) => { g.name = v.trim().slice(0, 40); renderTabs(); render(); saveGroupsSoon(); } },
+      { swatches: g.color, action: (c) => { g.color = c; saveGroups(); } },
+      "-",
+      { label: "New tab in group", action: () => newTab(g.id) },
+      { label: g.pinned ? "Unpin group" : "Pin group", action: () => { g.pinned = !g.pinned; saveGroups(); } },
+      { label: "Open all its chats", disabled: !g.sessions.some(sessionById), action: () => openGroup(g) },
+      { label: "Ungroup", action: () => deleteGroup(g.id) },
+      { label: "Close group", disabled: !tabsOf(g).length, action: () => closeMany(tabsOf(g)) },
+      { heading: g.pinned ? "A pinned group keeps its label in the tab bar, even with no tabs open."
+                          : "Ungroup keeps the chats. Close group only closes its tabs." },
+    ]);
+  }
+  function tabMenu(t, x, y) {
+    const pinned = isPinnedTab(t);
+    const items = t.session_id ? groupChoices(t.session_id, x, y) : [{ heading: "A plain shell cannot join a group" }];
+    items.push("-");
+    items.push({ label: pinned ? "Unpin tab" : "Pin tab", action: () => togglePinTab(t) });
+    items.push(
+      { label: "Close tab", hint: "⌘W", action: () => closeTerm(t.id) },
+      { label: "Close other tabs", disabled: state.terms.length < 2, action: () => closeMany(state.terms.filter((x) => x.id !== t.id)) },
+    );
+    showMenu(x, y, items);
+  }
 
   // ------------------------------------------------------------ sidebar
+  function itemHtml(s) {
+    const term = liveTermFor(s.id);
+    const elsewhere = !term && Date.now() / 1000 - s.mtime < 600;
+    const isPinned = state.meta.pins.includes(s.id);
+    const g = groupOf(s.id);
+    const active = term && state.active === term.id;
+    const titleHtml = state.renaming === s.id
+      ? `<input class="rename" data-rename="${s.id}" value="${esc(titleOf(s))}" aria-label="Chat name">`
+      : `<div class="title">${term?.state === "attention" ? `<span class="hand" role="img" aria-label="Finished, waiting for you">✋</span>` : ""}${esc(titleOf(s))}</div><div class="when" title="${esc(fullWhen(s.mtime))}">${when(s.mtime)}</div>`;
+    return `<div class="item ${active ? "active" : ""}" draggable="true" data-session="${s.id}" title="${esc((s.first || "").slice(0, 280))}">
+      <i class="node ${term ? "live" : elsewhere ? "elsewhere" : ""} ${term?.state === "working" ? "working" : ""}"></i>
+      <div class="line1">${titleHtml}</div>
+      <div class="line2"><div class="where">${esc(folderName(s.cwd))}${g ? ` <span class="gtag c-${g.color}">${esc(groupName(g))}</span>` : ""}</div>
+        <div class="actions ${isPinned ? "show" : ""}">
+          <button data-grp="${s.id}" title="Put in a group" aria-label="Put in a group">◫</button>
+          <button data-ren="${s.id}" title="Rename" aria-label="Rename">✎</button>
+          <button data-pin="${s.id}" class="${isPinned ? "pinned" : ""}" title="${isPinned ? "Unpin" : "Pin to the top"}" aria-label="${isPinned ? "Unpin" : "Pin to the top"}">${isPinned ? "★" : "☆"}</button>
+        </div></div></div>`;
+  }
+
   function render(force) {
     if (state.renaming && !force) return;
     const list = $("list");
     const f = state.filter.toLowerCase();
-    const visible = state.sessions.filter((s) => {
+    const searching = !!(f || state.searchIds);
+    const visible = mine().filter((s) => {
       if (state.folder && s.cwd !== state.folder) return false;
       if (state.searchIds) return state.searchIds.has(s.id);
       if (!f) return true;
-      return (titleOf(s) + " " + (s.first || "") + " " + (s.cwd || "")).toLowerCase().includes(f);
+      return (titleOf(s) + " " + (s.first || "") + " " + (s.cwd || "") + " " + (groupOf(s.id)?.name || "")).toLowerCase().includes(f);
     });
 
     const pins = state.meta.pins;
-    const groups = [];
-    const openNow = state.terms.filter((t) => !t.session_id || !state.sessions.some((s) => s.id === t.session_id));
-    const pinned = visible.filter((s) => pins.includes(s.id)).sort((a, b) => pins.indexOf(a.id) - pins.indexOf(b.id));
-    if (pinned.length) groups.push(["Pinned", pinned]);
-    for (const s of visible.filter((x) => !pins.includes(x.id))) {
+    if (!["all", "pinned", "agents"].includes(state.view) && !groupById(state.view)) state.view = "all";
+    const view = searching ? "all" : state.view;      // a search always looks through every chat
+    const vg = groupById(view);
+    renderViews(searching);
+
+    const days = [];
+    const openNow = state.terms.filter((t) => !t.session_id || !sessionById(t.session_id));
+    const shown = view === "agents" ? [] : view === "pinned" ? visible.filter((s) => pins.includes(s.id))
+      : vg ? visible.filter((s) => vg.sessions.includes(s.id)) : visible;
+    for (const s of shown) {
       const b = bucket(s.mtime);
-      const g = groups.find((x) => x[0] === b);
-      g ? g[1].push(s) : groups.push([b, [s]]);
+      const d = days.find((x) => x[0] === b);
+      d ? d[1].push(s) : days.push([b, [s]]);
     }
 
     let html = "";
-    if (openNow.length && !state.searchIds && !f) {
+    const waiting = state.terms.filter((t) => t.state === "attention");
+    if (waiting.length && !searching) {
+      html += `<div class="day needs">Waiting for you</div>`;
+      for (const t of waiting) {
+        const s = t.session_id && sessionById(t.session_id);
+        html += s ? itemHtml(s) : `<div class="item" data-term="${t.id}"><i class="node live"></i>
+          <div class="line1"><div class="title"><span class="hand" role="img" aria-label="Finished, waiting for you">✋</span>${esc(tabLabel(t))}</div></div>
+          <div class="line2"><div class="where">${esc(shortPath(t.cwd))}</div></div></div>`;
+      }
+    }
+    if (vg) {
+      const openCount = shown.filter((s) => liveTermFor(s.id)).length;
+      html += `<div class="ghead c-${vg.color}" data-ghead="${vg.id}">
+        <i class="gdot"></i><div class="title">${esc(groupName(vg))}${vg.pinned ? ` <span class="pinmark" title="Pinned group">★</span>` : ""}</div>
+        <div class="when">${shown.length} chat${shown.length === 1 ? "" : "s"}${openCount ? `, ${openCount} open` : ""}</div>
+        <div class="actions show"><button data-gopen="${vg.id}" title="Open all its chats" aria-label="Open all its chats">▸▸</button><button data-gmenu="${vg.id}" title="Rename, colour, more" aria-label="Group options">⋯</button></div></div>`;
+    }
+    if (openNow.length && view === "all" && !searching) {
       html += `<div class="day">Open now</div>`;
       for (const t of openNow) {
         html += `<div class="item ${state.active === t.id ? "active" : ""}" data-term="${t.id}">
@@ -284,76 +732,154 @@
           <div class="line2"><div class="where">${esc(shortPath(t.cwd))}</div></div></div>`;
       }
     }
-    for (const [name, items] of groups) {
-      html += `<div class="day">${name}</div>`;
-      for (const s of items) {
-        const term = liveTermFor(s.id);
-        const elsewhere = !term && Date.now() / 1000 - s.mtime < 600;
-        const isPinned = pins.includes(s.id);
-        const active = term && state.active === term.id;
-        const titleHtml = state.renaming === s.id
-          ? `<input class="rename" data-rename="${s.id}" value="${esc(titleOf(s))}" aria-label="Chat name">`
-          : `<div class="title">${esc(titleOf(s))}</div><div class="when" title="${esc(fullWhen(s.mtime))}">${when(s.mtime)}</div>`;
-        html += `<div class="item ${active ? "active" : ""}" data-session="${s.id}" title="${esc((s.first || "").slice(0, 280))}">
-          <i class="node ${term ? "live" : elsewhere ? "elsewhere" : ""}"></i>
-          <div class="line1">${titleHtml}</div>
-          <div class="line2"><div class="where">${esc(folderName(s.cwd))}</div>
-            <div class="actions ${isPinned ? "show" : ""}">
-              <button data-ren="${s.id}" title="Rename" aria-label="Rename">✎</button>
-              <button data-pin="${s.id}" class="${isPinned ? "pinned" : ""}" title="${isPinned ? "Unpin" : "Pin to the top"}" aria-label="${isPinned ? "Unpin" : "Pin to the top"}">${isPinned ? "★" : "☆"}</button>
-            </div></div></div>`;
-      }
-    }
-    if (!html) html = `<div class="empty">${state.sessions.length ? "No chats match. Press Enter to search inside them." : "No saved chats yet. Start one with New chat."}</div>`;
+    for (const [name, items] of days) html += `<div class="day">${name}</div>` + items.map(itemHtml).join("");
+    if (view === "agents") html += agentsHtml();
+    else if (!days.length) html += `<div class="empty">${
+      vg ? "No chats in this group yet. Drag a chat onto its button above, or right-click a chat or a tab."
+      : view === "pinned" ? "Nothing pinned yet. Use the ☆ on a chat, or right-click a tab and choose Pin tab."
+      : mine().length ? "No chats match. Press Enter to search inside them." : `No saved ${TOOL_NAME[state.tool]} chats yet. Start one with New chat.`}</div>`;
+    const top = list.scrollTop;
     list.innerHTML = html;
+    list.scrollTop = top;
     const r = list.querySelector("[data-rename]");
     if (r) { r.focus(); r.select(); }
   }
 
+  // The switch above the list: All, Pinned, then one button per group.
+  function renderViews(searching) {
+    const on = (v) => !searching && state.view === v ? " on" : "";
+    const here = (sid) => { const c = sessionById(sid); return c && toolOf(c) === state.tool; };
+    const pinCount = state.meta.pins.filter(here).length;
+    let html = `<button class="vchip${on("all")}" data-view="all" role="tab">All</button>`
+      + `<button class="vchip${on("pinned")}" data-view="pinned" role="tab">★ Pinned<b>${pinCount}</b></button>`;
+    html += `<button class="vchip${on("agents")}" data-view="agents" role="tab" title="Saved helpers that start a chat with a skill">✦ Agents<b>${agents().length}</b></button>`;
+    for (const g of [...groups()].sort((a, b) => !!b.pinned - !!a.pinned)) {
+      html += `<button class="vchip c-${g.color}${on(g.id)}" data-view="${g.id}" data-ghead="${g.id}" role="tab" title="Right-click to rename or recolour"><i class="gdot"></i><span>${esc(groupName(g))}</span><b>${g.sessions.filter(here).length}</b></button>`;
+    }
+    html += `<button class="vchip add" data-newgroup title="New group" aria-label="New group">+</button>`;
+    if ($("views").innerHTML !== html) $("views").innerHTML = html;
+  }
+  function setView(v) { state.view = v; store.set("st-view", v); $("list").scrollTop = 0; render(); }
+  $("views").addEventListener("click", (ev) => {
+    const b = ev.target.closest(".vchip"); if (!b) return;
+    if (b.dataset.newgroup !== undefined) { const r = b.getBoundingClientRect(); return newGroupFor(null, r.left, r.bottom + 4).then((g) => g && setView(g.id)); }
+    setView(b.dataset.view);
+  });
+  $("views").addEventListener("contextmenu", (ev) => {
+    const b = ev.target.closest(".vchip[data-ghead]"); if (!b) return;
+    ev.preventDefault(); const r = b.getBoundingClientRect(); groupMenu(b.dataset.ghead, r.left, r.bottom + 4);
+  });
+
+  $("toolSwitch").addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-tool]"); if (!b || b.dataset.tool === state.tool) return;
+    state.tool = b.dataset.tool; store.set("st-tool", state.tool);
+    state.searchIds = null; $("searchInfo").style.display = "none"; $("list").scrollTop = 0;
+    renderFolders(); render();
+  });
+
   function renderFolders() {
     const counts = {};
-    for (const s of state.sessions) if (s.cwd) counts[s.cwd] = (counts[s.cwd] || 0) + 1;
+    const chats = mine();
+    for (const s of chats) if (s.cwd) counts[s.cwd] = (counts[s.cwd] || 0) + 1;
+    if (state.folder && !counts[state.folder]) state.folder = "";
+    document.querySelectorAll("#toolSwitch button").forEach((b) => { b.classList.toggle("on", b.dataset.tool === state.tool); b.setAttribute("aria-selected", b.dataset.tool === state.tool); });
+    $("startClaude").textContent = "Start " + TOOL_NAME[state.tool];
+    $("newBtn").title = "Start a new " + TOOL_NAME[state.tool] + " chat";
     const folders = Object.keys(counts).sort((a, b) => counts[b] - counts[a]);
-    $("folder").innerHTML = `<option value="">All folders, ${state.sessions.length} chats</option>` +
+    $("folder").innerHTML = `<option value="">All folders, ${chats.length} ${TOOL_NAME[state.tool]} chat${chats.length === 1 ? "" : "s"}</option>` +
       folders.map((p) => `<option value="${esc(p)}" ${p === state.folder ? "selected" : ""}>${esc(shortPath(p))}, ${counts[p]}</option>`).join("");
     $("cwdList").innerHTML = folders.map((p) => `<option value="${esc(p)}">`).join("");
-    if (!$("newCwd").value) $("newCwd").value = folders[0] || state.home;
+    state.topFolder = folders[0] || state.home;
+    if (!$("newCwd").value) $("newCwd").value = store.get("st-last-cwd", "") || state.topFolder;
   }
 
   async function loadSessions() {
     try {
       const data = await api("/api/sessions");
-      state.sessions = data.sessions; state.meta = data.meta; state.home = data.home;
+      state.sessions = data.sessions; state.home = data.home;
+      // An update was installed while the app was running: its background part is still the old one.
+      $("stale").style.display = data.stale === false ? "none" : "block";
+      if (!document.querySelector(".menu")) state.meta = data.meta;   // do not swap groups under an open menu
       renderFolders(); render(); renderTabs();
     } catch (e) {
       $("list").innerHTML = `<div class="empty error">Could not load your chats (${esc(e.message)}). Open Session Terminal from its app or with start.sh so the page gets its key.</div>`;
     }
   }
 
-  // ----------------------------------------------------------- terminals
-  function tabLabel(t) {
-    if (t.session_id) {
-      const s = state.sessions.find((x) => x.id === t.session_id);
-      if (s) return titleOf(s);
-    }
-    return t.label || (t.kind === "shell" ? "Shell in " + folderName(t.cwd) : "New chat in " + folderName(t.cwd));
+  async function togglePin(id) {
+    state.meta = await post("/api/meta", { id, pinned: !state.meta.pins.includes(id) });
+    render(); renderTabs();
   }
+
+  // ---------------------------------------------------------------- tabs
+  function tabLabel(t) {
+    const s = t.session_id && sessionById(t.session_id);
+    if (s) return titleOf(s);
+    return t.label || (t.kind === "shell" ? "Shell in " + folderName(t.cwd) : (t.tool === "codex" ? "New Codex chat in " : "New chat in ") + folderName(t.cwd));
+  }
+  function orderedTerms() {
+    const pos = (t) => { const i = state.order.indexOf(t.id); return i < 0 ? 1e9 + t.created : i; };
+    return [...state.terms].sort((a, b) => pos(a) - pos(b));
+  }
+  // A pinned tab shrinks to a small square at the far left, like in Chrome.
+  const isPinnedTab = (t) => t.session_id ? state.meta.pins.includes(t.session_id) : state.pinnedTerms.includes(t.id);
+  async function togglePinTab(t) {
+    if (t.session_id) return togglePin(t.session_id);
+    state.pinnedTerms = isPinnedTab(t) ? state.pinnedTerms.filter((x) => x !== t.id) : [...state.pinnedTerms, t.id];
+    store.set("st-pinned-terms", state.pinnedTerms); renderTabs();
+  }
+  const tabsOf = (g) => orderedTerms().filter((t) => t.session_id && g.sessions.includes(t.session_id));
+  // Tabs as they appear, left to right: each group's tabs together, then the rest.
+  function tabLayout() {
+    const out = [{ group: null, pinned: true, tabs: orderedTerms().filter(isPinnedTab) }];
+    for (const g of [...groups()].sort((a, b) => !!b.pinned - !!a.pinned)) {
+      const tabs = tabsOf(g).filter((t) => !isPinnedTab(t));
+      if (tabs.length || g.pinned) out.push({ group: g, tabs });
+    }
+    out.push({ group: null, tabs: orderedTerms().filter((t) => !groupOf(t.session_id) && !isPinnedTab(t)) });
+    return out;
+  }
+  const visibleTabs = () => tabLayout().flatMap((seg) => seg.group?.collapsed ? [] : seg.tabs);
+  function saveOrder(ids) { state.order = ids; store.set("st-order", ids); }
 
   function renderTabs() {
     const bar = $("tabs");
-    bar.querySelectorAll(".tab").forEach((el) => el.remove());
-    for (const t of state.terms) {
-      const el = document.createElement("div");
-      el.className = "tab" + (state.active === t.id ? " active" : "");
-      el.dataset.term = t.id;
-      el.title = shortPath(t.cwd);
-      el.innerHTML = `<i class="pip ${t.alive ? "live" : ""}"></i><span class="t">${esc(tabLabel(t))}</span><button class="x" data-close="${t.id}" title="Close" aria-label="Close">×</button>`;
-      bar.appendChild(el);
+    bar.querySelectorAll(".tab, .gchip, .plus").forEach((el) => el.remove());
+    for (const seg of tabLayout()) {
+      const g = seg.group;
+      if (g) {
+        const chip = document.createElement("button");
+        const idle = !seg.tabs.length;                 // a pinned group with nothing open
+        chip.className = `gchip c-${g.color}` + (g.collapsed || idle ? " collapsed" : "") + (g.name ? "" : " unnamed");
+        chip.dataset.group = g.id;
+        chip.title = idle ? "Open this group's chats" : g.collapsed ? "Show this group's tabs" : "Hide this group's tabs";
+        chip.innerHTML = (g.pinned ? `<i class="gpin"></i>` : "") + `<span>${esc(g.name)}</span>` + (g.collapsed && !idle ? `<b>${seg.tabs.length}</b>` : "");
+        bar.appendChild(chip);
+        if (g.collapsed) continue;
+      }
+      for (const t of seg.tabs) {
+        const el = document.createElement("div");
+        const pg = seg.pinned ? groupOf(t.session_id) : g;
+        el.className = "tab" + (state.active === t.id ? " active" : "") + (pg ? ` grouped c-${pg.color}` : "") + (seg.pinned ? " pinned" : "") + (t.state === "attention" ? " attention" : "");
+        el.dataset.term = t.id;
+        el.draggable = true;
+        const mark = t.state === "attention" ? `<span class="hand" role="img" aria-label="Finished, waiting for you">✋</span>`
+          : `<i class="pip ${t.alive ? "live" : ""} ${t.state === "working" ? "working" : ""}"></i>`;
+        el.title = tabLabel(t) + "\n" + shortPath(t.cwd) + (t.state === "attention" ? "\nFinished, waiting for you" : t.state === "working" ? "\nWorking" : "");
+        if (seg.pinned) el.innerHTML = `<span class="ini">${esc((tabLabel(t).trim()[0] || "•").toUpperCase())}</span>${mark}`;
+        else el.innerHTML = `${mark}${t.tool === "codex" ? `<span class="toolmark" title="Codex">CX</span>` : ""}<span class="t">${esc(tabLabel(t))}</span><button class="x" data-close="${t.id}" title="Close" aria-label="Close">×</button>`;
+        bar.appendChild(el);
+      }
     }
+    const plus = document.createElement("button");
+    plus.className = "plus"; plus.title = "New chat (⌘T)"; plus.setAttribute("aria-label", "New chat"); plus.textContent = "+";
+    bar.appendChild(plus);
+
     $("welcome").style.display = state.terms.length ? "none" : "flex";
     const cur = state.terms.find((t) => t.id === state.active);
-    $("stripTitle").textContent = cur ? shortPath(cur.cwd) : "Session Terminal";
-    document.title = cur ? tabLabel(cur) : "Session Terminal";
+    $("stripTitle").textContent = cur ? tabLabel(cur) + "  ·  " + shortPath(cur.cwd) : "Session Terminal";
+    announce();
+    rememberTabs();
   }
 
   function ensurePane(t) {
@@ -377,9 +903,11 @@
     const send = (obj) => { if (pane.ws && pane.ws.readyState === 1) pane.ws.send(JSON.stringify(obj)); };
     term.onData((d) => send({ t: "in", d }));
     term.onResize(({ cols, rows }) => send({ t: "resize", cols, rows }));
-    // Shift+Enter = new line inside Claude's prompt, like iTerm's setup.
     term.attachCustomKeyEventHandler((ev) => {
-      if (ev.type === "keydown" && ev.key === "Enter" && ev.shiftKey) { send({ t: "in", d: "\x1b\r" }); return false; }
+      if (ev.type !== "keydown") return true;
+      if (tabShortcut(ev)) return false;           // leave tab shortcuts to the window
+      // Shift+Enter = new line inside Claude's prompt, like iTerm's setup.
+      if (ev.key === "Enter" && ev.shiftKey) { send({ t: "in", d: "\x1b\r" }); return false; }
       return true;
     });
     connect(pane);
@@ -406,62 +934,192 @@
 
   function activate(id) {
     state.active = id;
+    markSeen();
     for (const [pid, p] of Object.entries(state.panes)) p.el.classList.toggle("active", pid === id);
     const t = state.terms.find((x) => x.id === id);
     if (t) {
+      const g = groupOf(t.session_id);
+      if (g?.collapsed) g.collapsed = false;       // a tab you jump to is never hidden
       const pane = ensurePane(t);
       pane.el.classList.add("active");
       requestAnimationFrame(() => { refit(); pane.term.focus(); });
     }
     renderTabs(); render();
+    document.querySelector(".tab.active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
 
+  // Like Chrome's "continue where you left off": the open chats are remembered,
+  // and come back in the same order the next time the app starts.
+  let restored = false;
+  function rememberTabs() {
+    if (!restored) return;
+    const cur = state.terms.find((t) => t.id === state.active);
+    store.set("st-open", { active: cur?.session_id || null,
+      tabs: tabLayout().flatMap((seg) => seg.tabs).filter((t) => t.session_id).map((t) => ({ session_id: t.session_id, cwd: t.cwd })) });
+  }
+  async function restoreTabs() {
+    const saved = store.get("st-open", null);
+    const tabs = (saved?.tabs || []).filter((x) => sessionById(x.session_id)).slice(0, 20);
+    if (state.terms.length || !tabs.length) { restored = true; return; }
+    let focus = null;
+    const ids = [];
+    for (const x of tabs) {
+      const t = await openTerm({ kind: "resume", session_id: x.session_id, cwd: x.cwd || state.home }, false).catch(() => null);
+      if (!t) continue;
+      ids.push(t.id);
+      if (x.session_id === saved.active) focus = t;
+    }
+    saveOrder(ids);
+    restored = true;
+    const last = focus || state.terms[state.terms.length - 1];
+    if (last) activate(last.id);
+  }
+  // The tab you are looking at never keeps its hand up.
+  function markSeen() {
+    const t = state.terms.find((x) => x.id === state.active);
+    if (t && t.state === "attention" && document.hasFocus()) { t.state = "idle"; post(`/api/terms/${t.id}/seen`, {}).catch(() => {}); return true; }
+  }
+  let lastWaiting = 0;
+  function announce() {
+    const n = state.terms.filter((t) => t.state === "attention").length;
+    const cur = state.terms.find((t) => t.id === state.active);
+    document.title = (n ? `✋ ${n} waiting · ` : "") + (cur ? tabLabel(cur) : "Session Terminal");
+    if (n !== lastWaiting) window.webkit?.messageHandlers?.badge?.postMessage({ count: n, more: n > lastWaiting });
+    lastWaiting = n;
+  }
+  window.addEventListener("focus", () => { if (markSeen()) { renderTabs(); render(); } });
   async function loadTerms() {
     try {
       const data = await api("/api/terms");
       state.terms = data.terms.sort((a, b) => a.created - b.created);
+      markSeen();
+      if (!restored) return restoreTabs();
       for (const id of Object.keys(state.panes)) {
         if (!state.terms.some((t) => t.id === id)) { state.panes[id].ws?.close(); state.panes[id].term.dispose(); state.panes[id].el.remove(); delete state.panes[id]; }
       }
       if (state.active && !state.terms.some((t) => t.id === state.active)) state.active = null;
-      if (!state.active && state.terms.length) activate(state.terms[state.terms.length - 1].id);
-      else { renderTabs(); render(); }
+      if (!state.active && state.terms.length) activate(visibleTabs().pop()?.id || state.terms[state.terms.length - 1].id);
+      else if (!document.querySelector(".tab.dragging")) { renderTabs(); render(); }
     } catch (_) {}
   }
 
-  async function openTerm(body) {
-    const t = await api("/api/terms", { method: "POST", body: JSON.stringify(body) });
+  async function openTerm(body, focus = true) {
+    if (!body.tool) body.tool = body.kind === "resume" ? toolOf(sessionById(body.session_id)) : state.tool;
+    const t = await post("/api/terms", body);
     if (!state.terms.some((x) => x.id === t.id)) state.terms.push(t);
-    activate(t.id);
+    if (focus) activate(t.id); else renderTabs();
     return t;
   }
 
+  // A new chat straight away, like Chrome's new tab. It joins the given group,
+  // or the group of the tab you are on.
+  async function newTab(gid) {
+    const cur = state.terms.find((t) => t.id === state.active);
+    const group = gid ? groupById(gid) : groupOf(cur?.session_id);
+    const cwd = store.get("st-last-cwd", "") || cur?.cwd || state.topFolder || state.home;
+    try {
+      const t = await openTerm({ kind: "new", cwd });
+      if (group && t.session_id) await setGroup(t.session_id, group.id);
+    } catch (e) { notice(e.message); }
+  }
+
   async function closeTerm(id) {
+    const t = state.terms.find((x) => x.id === id);
+    if (t?.session_id) state.closed.push({ session_id: t.session_id, cwd: t.cwd });
+    if (state.active === id) {                      // like Chrome: move to the tab on the right, else the left
+      const tabs = visibleTabs(); const i = tabs.findIndex((x) => x.id === id);
+      state.active = (tabs[i + 1] || tabs[i - 1])?.id || null;
+    }
     await api(`/api/terms/${id}`, { method: "DELETE" }).catch(() => {});
     await loadTerms();
+    if (state.active) activate(state.active);
   }
+  async function closeMany(terms) { for (const t of [...terms]) await closeTerm(t.id); }
+  async function reopenClosed() {
+    while (state.closed.length) {
+      const c = state.closed.pop();
+      if (liveTermFor(c.session_id) || !sessionById(c.session_id)) continue;
+      return openTerm({ kind: "resume", session_id: c.session_id, cwd: c.cwd }).catch((e) => notice(e.message));
+    }
+  }
+  // Closing a running session asks once: the first press arms it, the second closes.
+  function askClose(id) {
+    const t = state.terms.find((y) => y.id === id);
+    const x = document.querySelector(`[data-close="${id}"]`);
+    if (t && t.alive && x && !x.classList.contains("confirm")) {
+      x.classList.add("confirm"); x.textContent = "End?"; x.title = "Again to end this session";
+      return setTimeout(() => { x.classList.remove("confirm"); x.textContent = "×"; x.title = "Close"; }, 3000);
+    }
+    const tab = document.querySelector(`.tab.pinned[data-term="${id}"]`);
+    if (t && t.alive && tab && !x && !tab.classList.contains("arming")) {
+      tab.classList.add("arming"); tab.title = "Again to end this session";
+      return setTimeout(() => tab.classList.remove("arming"), 3000);
+    }
+    return closeTerm(id);
+  }
+  function step(delta) {
+    const tabs = visibleTabs(); if (!tabs.length) return;
+    const i = Math.max(0, tabs.findIndex((t) => t.id === state.active));
+    activate(tabs[(i + delta + tabs.length) % tabs.length].id);
+  }
+
+  // Tab shortcuts, the same as Chrome's. Returns true when the key was one of them.
+  function tabShortcut(e) {
+    const cmd = e.metaKey && !e.ctrlKey && !e.altKey;
+    const k = e.key.toLowerCase();
+    if (cmd && !e.shiftKey && k === "t") return true;
+    if (cmd && !e.shiftKey && k === "w") return true;
+    if (cmd && e.shiftKey && k === "t") return true;
+    if (cmd && !e.shiftKey && /^[1-9]$/.test(k)) return true;
+    if (cmd && e.shiftKey && (e.code === "BracketRight" || e.code === "BracketLeft")) return true;
+    if (e.ctrlKey && !e.metaKey && e.key === "Tab") return true;
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && k === "k") return true;
+    return false;
+  }
+  window.addEventListener("keydown", (e) => {
+    if (!tabShortcut(e)) return;
+    e.preventDefault(); e.stopPropagation();
+    const k = e.key.toLowerCase();
+    if (k === "k") { $("app").classList.remove("collapsed"); $("search").focus(); $("search").select(); return; }
+    if (e.key === "Tab") return step(e.shiftKey ? -1 : 1);
+    if (e.code === "BracketRight") return step(1);
+    if (e.code === "BracketLeft") return step(-1);
+    if (k === "t") return e.shiftKey ? reopenClosed() : newTab();
+    if (k === "w") return state.active && askClose(state.active);
+    const tabs = visibleTabs(); const n = Number(k);
+    const target = n === 9 ? tabs[tabs.length - 1] : tabs[n - 1];
+    if (target) activate(target.id);
+  }, true);
 
   // -------------------------------------------------------------- events
   $("list").addEventListener("click", async (ev) => {
-    const pin = ev.target.closest("[data-pin]");
-    if (pin) {
-      ev.stopPropagation();
-      const id = pin.dataset.pin;
-      state.meta = await api("/api/meta", { method: "POST", body: JSON.stringify({ id, pinned: !state.meta.pins.includes(id) }) });
-      return render();
-    }
-    const ren = ev.target.closest("[data-ren]");
-    if (ren) { ev.stopPropagation(); state.renaming = ren.dataset.ren; return render(true); }
-    if (ev.target.closest("[data-rename]")) return;
-    const termItem = ev.target.closest("[data-term]");
-    if (termItem) return activate(termItem.dataset.term);
-    const item = ev.target.closest("[data-session]");
+    const hit = (sel) => ev.target.closest(sel);
+    if (hit("[data-agentnew]")) return agentEditor();
+    if (hit("[data-agentedit]")) return agentEditor(agents().find((a) => a.id === hit("[data-agentedit]").dataset.agentedit));
+    if (hit("[data-agent]")) { const el = hit("[data-agent]"), r = el.getBoundingClientRect(); return agentLauncher(agents().find((a) => a.id === el.dataset.agent), r.left + 26, r.bottom - 4); }
+    if (hit("[data-gopen]")) return openGroup(groupById(hit("[data-gopen]").dataset.gopen));
+    if (hit("[data-gmenu]")) { const r = hit("[data-gmenu]").getBoundingClientRect(); return groupMenu(hit("[data-gmenu]").dataset.gmenu, r.left, r.bottom + 4); }
+    if (hit("[data-ghead]")) return;
+    if (hit("[data-grp]")) { const r = hit("[data-grp]").getBoundingClientRect(); return showMenu(r.left, r.bottom + 4, groupChoices(hit("[data-grp]").dataset.grp, r.left, r.bottom + 4)); }
+    if (hit("[data-pin]")) return togglePin(hit("[data-pin]").dataset.pin);
+    if (hit("[data-ren]")) { state.renaming = hit("[data-ren]").dataset.ren; return render(true); }
+    if (hit("[data-rename]")) return;
+    if (hit("[data-term]")) return activate(hit("[data-term]").dataset.term);
+    const item = hit("[data-session]");
     if (!item) return;
-    const s = state.sessions.find((x) => x.id === item.dataset.session);
+    const s = sessionById(item.dataset.session);
     const live = liveTermFor(s.id);
     if (live) return activate(live.id);
     try { await openTerm({ kind: "resume", session_id: s.id, cwd: s.cwd || state.home }); }
     catch (e) { notice(e.message); }
+  });
+  $("list").addEventListener("contextmenu", (ev) => {
+    const head = ev.target.closest("[data-ghead]");
+    const item = ev.target.closest("[data-session]");
+    if (!head && !item) return;
+    ev.preventDefault();
+    if (head) return groupMenu(head.dataset.ghead, ev.clientX, ev.clientY);
+    showMenu(ev.clientX, ev.clientY, groupChoices(item.dataset.session, ev.clientX, ev.clientY));
   });
 
   $("list").addEventListener("keydown", async (ev) => {
@@ -469,7 +1127,7 @@
     if (!input) return;
     if (ev.key === "Escape") { state.renaming = null; return render(true); }
     if (ev.key === "Enter") {
-      state.meta = await api("/api/meta", { method: "POST", body: JSON.stringify({ id: input.dataset.rename, name: input.value }) });
+      state.meta = await post("/api/meta", { id: input.dataset.rename, name: input.value });
       state.renaming = null; render(); renderTabs();
     }
   });
@@ -484,22 +1142,76 @@
   }
 
   $("tabs").addEventListener("click", (ev) => {
-    if (ev.target.closest("#toggle")) {
-      $("app").classList.toggle("collapsed");
-      return setTimeout(refit, 50);
+    if (ev.target.closest("#toggle")) { $("app").classList.toggle("collapsed"); return setTimeout(refit, 50); }
+    if (ev.target.closest(".plus")) return newTab();
+    const chip = ev.target.closest("[data-group]");
+    if (chip) {
+      const g = groupById(chip.dataset.group);
+      if (!tabsOf(g).some((t) => !isPinnedTab(t))) return g.sessions.some(sessionById) ? openGroup(g) : newTab(g.id);
+      g.collapsed = !g.collapsed; return saveGroups();
     }
     const x = ev.target.closest("[data-close]");
-    if (x) {
-      ev.stopPropagation();
-      const t = state.terms.find((y) => y.id === x.dataset.close);
-      if (t && t.alive && !x.classList.contains("confirm")) {
-        x.classList.add("confirm"); x.textContent = "End?"; x.title = "Click again to end this session";
-        return setTimeout(() => { x.classList.remove("confirm"); x.textContent = "×"; x.title = "Close"; }, 3000);
-      }
-      return closeTerm(x.dataset.close);
-    }
+    if (x) { ev.stopPropagation(); return askClose(x.dataset.close); }
     const tab = ev.target.closest("[data-term]");
     if (tab) activate(tab.dataset.term);
+  });
+  $("tabs").addEventListener("auxclick", (ev) => {          // middle click closes, like Chrome
+    const tab = ev.target.closest("[data-term]");
+    if (tab && ev.button === 1) { ev.preventDefault(); askClose(tab.dataset.term); }
+  });
+  $("tabs").addEventListener("contextmenu", (ev) => {
+    const chip = ev.target.closest("[data-group]");
+    const tab = ev.target.closest("[data-term]");
+    if (!chip && !tab) return;
+    ev.preventDefault();
+    if (chip) { const r = chip.getBoundingClientRect(); return groupMenu(chip.dataset.group, r.left, r.bottom + 6); }
+    tabMenu(state.terms.find((t) => t.id === tab.dataset.term), ev.clientX, ev.clientY);
+  });
+
+  // Dragging: a tab onto a tab reorders it (and joins that tab's group); a tab
+  // or a sidebar chat onto a group label or sidebar group puts it in the group.
+  let drag = null;
+  document.addEventListener("dragstart", (ev) => {
+    const tab = ev.target.closest?.(".tab"); const item = ev.target.closest?.(".item[data-session]");
+    if (tab) { const t = state.terms.find((x) => x.id === tab.dataset.term); drag = { term: t.id, session: t.session_id }; tab.classList.add("dragging"); }
+    else if (item) drag = { session: item.dataset.session };
+    else return;
+    ev.dataTransfer.effectAllowed = "move";
+    ev.dataTransfer.setData("text/plain", drag.session || drag.term);
+  });
+  document.addEventListener("dragend", () => {
+    drag = null;
+    document.querySelectorAll(".dragging, .drop").forEach((el) => el.classList.remove("dragging", "drop"));
+    renderTabs();
+  });
+  const dropTarget = (ev) => drag && (ev.target.closest?.(".tab, .gchip, .ghead, .vchip[data-view]") || (ev.target.closest?.("#tabs") && drag.term ? $("tabs") : null));
+  document.addEventListener("dragover", (ev) => {
+    const el = dropTarget(ev); if (!el) return;
+    if (el.matches(".gchip, .ghead, .vchip") && (!drag.session || ["all", "agents"].includes(el.dataset.view))) return;   // shells cannot join groups
+    ev.preventDefault();
+    document.querySelectorAll(".drop").forEach((x) => x !== el && x.classList.remove("drop"));
+    if (el.id !== "tabs") el.classList.add("drop");
+  });
+  document.addEventListener("drop", (ev) => {
+    const el = dropTarget(ev); if (!el) return;
+    ev.preventDefault();
+    const d = drag; drag = null;
+    if (el.dataset.view === "pinned") return d.session && !state.meta.pins.includes(d.session) && togglePin(d.session);
+    if (el.matches(".gchip, .ghead, .vchip")) return d.session && setGroup(d.session, el.dataset.group || el.dataset.ghead);
+    if (!d.term) return;
+    const ids = orderedTerms().map((t) => t.id).filter((id) => id !== d.term);
+    if (el.matches(".tab") && el.dataset.term !== d.term) {
+      const target = state.terms.find((t) => t.id === el.dataset.term);
+      const after = ev.clientX > el.getBoundingClientRect().left + el.offsetWidth / 2;
+      ids.splice(ids.indexOf(target.id) + (after ? 1 : 0), 0, d.term);
+      saveOrder(ids);
+      const tg = groupOf(target.session_id);
+      if (d.session && tg?.id !== groupOf(d.session)?.id) return setGroup(d.session, tg ? tg.id : null);
+    } else if (el.id === "tabs") {                                    // dropped on the empty strip: last, ungrouped
+      ids.push(d.term); saveOrder(ids);
+      if (d.session && groupOf(d.session)) return setGroup(d.session, null);
+    }
+    renderTabs();
   });
 
   $("newBtn").onclick = () => {
@@ -510,7 +1222,9 @@
   async function startNew(kind) {
     $("newErr").textContent = "";
     try {
-      await openTerm({ kind, cwd: $("newCwd").value.trim() });
+      const cwd = $("newCwd").value.trim();
+      await openTerm({ kind, cwd });
+      store.set("st-last-cwd", cwd);
       $("newBox").classList.remove("open");
     } catch (e) { $("newErr").textContent = e.message; }
   }
@@ -544,15 +1258,6 @@
   function clearSearch() { state.searchIds = null; $("searchInfo").style.display = "none"; render(); }
 
   $("folder").onchange = (e) => { state.folder = e.target.value; render(); };
-
-  window.addEventListener("keydown", (e) => {
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-      e.preventDefault(); e.stopPropagation();
-      $("app").classList.remove("collapsed");
-      $("search").focus(); $("search").select();
-    }
-  }, true);
-
   window.addEventListener("resize", refit);
 
   if (typeof Terminal === "undefined") {
@@ -560,7 +1265,7 @@
   }
   loadSessions().then(loadTerms);
   setInterval(loadSessions, 20000);
-  setInterval(loadTerms, 4000);
+  setInterval(loadTerms, 2000);
 })();
 </script>
 </body>

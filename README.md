@@ -24,6 +24,34 @@ chats keep going. Open it again and they are all still there.
 - **Sessions outlive the window.** Close it and your chats keep running.
   Click the Dock icon to bring it back.
 - Shift+Enter adds a new line in Claude's prompt. ⌘K jumps to search.
+- **Tabs that work like a browser's.** ⌘T opens a new chat, ⌘W closes the tab,
+  ⌘⇧T reopens the last closed chat, ⌘1 to ⌘9 and Ctrl+Tab move between tabs.
+  Drag tabs to reorder them. Right-click a tab for more.
+- **Groups.** Give chats that belong together a name and a colour, for example
+  Social. A group sits at the top of the sidebar with all its chats, old and
+  new. Its tabs stay together in the tab bar under a coloured label: click the
+  label to fold them away, or open the whole group in one click. Add a chat by
+  dragging it onto the group or by right-clicking it.
+  Creating one works as in Chrome: right-click a tab, choose "Add to new
+  group", then type the name and pick a colour. Pin a group to keep its label
+  in the tab bar even when none of its chats are open.
+- **See when Claude is done.** A ✋ appears on the tab and in the sidebar when
+  Claude has finished or is asking you something, and the Dock icon shows how
+  many chats are waiting. A blinking dot means it is still working.
+- **Continue where you left off.** Quit the app and open it again: the chats
+  you had open come back in the same order, pinned tabs and groups included.
+- **One list at a time.** A switch above the sidebar list shows All chats,
+  only the Pinned ones, or only one group.
+- **Agents.** Save a way to start a chat: a name, one of your Claude skills,
+  standing instructions and a folder. Click the agent, type what it should do
+  and it opens a new chat that starts with that skill.
+  An agent can also be one of your existing chats: right-click a chat and
+  choose "Make it an agent". It then keeps everything that chat already knows.
+- **Claude and Codex.** A switch at the top of the sidebar flips between your
+  Claude Code chats and your Codex chats. New chats start in whichever one is
+  selected, and tabs from both can be open side by side.
+- **Pinned tabs.** Right-click a tab and choose "Pin tab" to shrink it to a
+  small square at the far left.
 
 ## Install
 
@@ -91,7 +119,7 @@ You can also skip the app and run it in a browser window: `./start.sh`
 
 - Everything stays on your Mac. The server only listens on `127.0.0.1`, and
   every request must carry a random key stored in `~/.session-terminal/token`.
-- It only reads your chat files. Pins, names and a small title cache live in
+- It only reads your chat files. Pins, names, groups and a small title cache live in
   `~/.session-terminal/`.
 - Quitting the app asks before it ends running sessions, then stops the server.
 

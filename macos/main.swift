@@ -12,7 +12,7 @@ let port = ProcessInfo.processInfo.environment["SESSION_TERMINAL_PORT"] ?? "4732
 let base = "http://127.0.0.1:\(port)"
 let stateDir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".session-terminal")
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDelegate, WKNavigationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler {
     var window: NSWindow!
     var webView: WKWebView!
     var startedServer = false
@@ -110,6 +110,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
         return terms.filter { ($0["alive"] as? Bool) == true }.count
     }
 
+    // The page reports how many chats are finished and waiting: show it on the Dock icon.
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.name == "badge", let body = message.body as? [String: Any] else { return }
+        let count = body["count"] as? Int ?? 0
+        NSApp.dockTile.badgeLabel = count > 0 ? "\(count)" : nil
+        if (body["more"] as? Bool) == true && !NSApp.isActive { NSApp.requestUserAttention(.informationalRequest) }
+    }
+
     // MARK: window
 
     func buildWindow() {
@@ -119,6 +127,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
         config.userContentController.addUserScript(WKUserScript(
             source: "document.documentElement.classList.add('native')",
             injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        config.userContentController.add(self, name: "badge")
         webView = WKWebView(frame: .zero, configuration: config)
         webView.uiDelegate = self
         webView.navigationDelegate = self
@@ -272,7 +281,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
         let win = NSMenu(title: "Window")
         win.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         win.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
-        win.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        // Cmd+W belongs to the page: it closes the current tab, like in Chrome.
+        let closeWindow = win.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        closeWindow.keyEquivalentModifierMask = [.command, .shift]
         win.addItem(.separator())
         win.addItem(withTitle: "Session Terminal", action: #selector(showWindow(_:)), keyEquivalent: "0")
         windowItem.submenu = win
