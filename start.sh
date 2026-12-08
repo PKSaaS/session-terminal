@@ -31,11 +31,15 @@ if ! curl -fs "http://127.0.0.1:$PORT/health" >/dev/null 2>&1; then
   done
 fi
 
-URL="http://127.0.0.1:$PORT/#t=$(cat "$STATE/token")"
+# The key goes into a private file that forwards to the app, so it never
+# shows up on a command line that other accounts on this Mac could list.
+chmod 700 "$STATE"
+OPENER="$STATE/open.html"
+( umask 077; print -r -- "<!doctype html><meta name=referrer content=no-referrer><script>location.replace('http://127.0.0.1:$PORT/#t=$(cat "$STATE/token")')</script>" > "$OPENER" )
 for browser in "Google Chrome" "Microsoft Edge" "Brave Browser" "Chromium"; do
   if [[ -d "/Applications/$browser.app" ]]; then
-    open -na "$browser" --args --app="$URL"
+    open -na "$browser" --args --app="file://$OPENER"
     exit 0
   fi
 done
-open "$URL"
+open "$OPENER"

@@ -64,7 +64,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
         if get("/health") != nil { return true }
         guard let python = findPython(),
               let script = Bundle.main.resourceURL?.appendingPathComponent("app/server.py") else { return false }
-        try? FileManager.default.createDirectory(at: stateDir, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: stateDir, withIntermediateDirectories: true,
+                                                 attributes: [.posixPermissions: 0o700])
         let logURL = stateDir.appendingPathComponent("server.log")
         if !FileManager.default.fileExists(atPath: logURL.path) {
             FileManager.default.createFile(atPath: logURL.path, contents: nil)

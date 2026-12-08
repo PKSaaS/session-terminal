@@ -53,6 +53,7 @@ def log(msg):
 
 def load_token():
     STATE.mkdir(mode=0o700, exist_ok=True)
+    os.chmod(STATE, 0o700)  # a launcher may have created it with wider access
     path = STATE / "token"
     if path.exists():
         token = path.read_text().strip()
@@ -79,10 +80,18 @@ def load_meta():
     return meta
 
 
+def write_private(path, text):
+    """Write a state file only this user can read (it can hold chat titles)."""
+    tmp = path.with_suffix(".tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as fh:
+        fh.write(text)
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, path)
+
+
 def save_meta(meta):
-    tmp = META_PATH.with_suffix(".tmp")
-    tmp.write_text(json.dumps(meta, indent=1))
-    os.replace(tmp, META_PATH)
+    write_private(META_PATH, json.dumps(meta, indent=1))
 
 
 # ------------------------------------------------------------ session index
@@ -215,9 +224,7 @@ def scan_sessions():
         INDEX.clear()
         INDEX.update(found)
         try:
-            tmp = INDEX_PATH.with_suffix(".tmp")
-            tmp.write_text(json.dumps(INDEX))
-            os.replace(tmp, INDEX_PATH)
+            write_private(INDEX_PATH, json.dumps(INDEX))
         except OSError as exc:
             log(f"index not saved: {exc}")
     sessions = [s for s in found.values()
