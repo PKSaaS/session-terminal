@@ -489,7 +489,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         // The design panel shows local sites, previews and Figma inside a frame: those load in place.
         if action.targetFrame?.isMainFrame == false { decisionHandler(.allow); return }
-        if let url = action.request.url, url.host != "127.0.0.1", url.scheme?.hasPrefix("http") == true {
+        // Only this app's own page may fill the window. Anything else opens in the browser.
+        if let url = action.request.url, url.scheme?.hasPrefix("http") == true,
+           !(url.host == "127.0.0.1" && String(url.port ?? 80) == port) {
             NSWorkspace.shared.open(url)
             decisionHandler(.cancel)
             return

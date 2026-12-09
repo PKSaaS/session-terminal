@@ -882,7 +882,7 @@ def gh_discover(words):
     words = re.sub(r"[^\w .+#-]", " ", words or "")[:80].strip()
     q = f"{words} skills in:name,description,topics" if words else "topic:claude-skills"
     data = gh("search/repositories", {"q": q + " fork:false", "sort": "stars", "order": "desc", "per_page": 30}, ttl=1800)
-    return {"ok": True, "repos": [{"id": r["full_name"], "title": r.get("description") or "", "stars": r.get("stargazers_count", 0),
+    return {"ok": True, "repos": [{"id": r["full_name"], "title": r.get("description") or "", "stars": int(r.get("stargazers_count") or 0),
                                    "avatar": (r.get("owner") or {}).get("avatar_url", "")} for r in data.get("items", [])]}
 
 
@@ -980,9 +980,10 @@ def gh_skill_install(repo, folder):
         raise GhError("That skill is too big to install from here.")
     root = HOME / ".claude" / "skills"
     dest = root / name
-    have = installed_skills().get(name)
-    if have and have.get("by") != "app":
-        raise GhError(f"You already have a skill called {name}. It was not touched.")
+    mine = {k.lower(): (k, v) for k, v in installed_skills().items()}
+    had_name, have = mine.get(name.lower(), (name, None))
+    if have and (have.get("by") != "app" or had_name != name):
+        raise GhError(f"You already have a skill called {had_name}. It was not touched.")
     root.mkdir(parents=True, exist_ok=True)
     tmp = root / f".{name}.installing-{secrets.token_hex(4)}"
     try:
@@ -1005,7 +1006,7 @@ def gh_skill_install(repo, folder):
 
 def gh_skill_remove(name):
     dest = HOME / ".claude" / "skills" / name
-    if not SKILL_DIR_NAME.match(name) or installed_skills().get(name, {}).get("by") != "app":
+    if not SKILL_DIR_NAME.match(name) or installed_skills().get(name, {}).get("by") != "app" or dest.is_symlink():
         raise GhError("Only skills installed from here can be removed here.")
     shutil.rmtree(dest)
     return {"ok": True}

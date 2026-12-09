@@ -1341,7 +1341,7 @@
     if (!tabShortcut(e)) return;
     e.preventDefault(); e.stopPropagation();
     const k = e.key.toLowerCase();
-    if (k === "k") { $("app").classList.remove("collapsed"); $("search").focus(); $("search").select(); return; }
+    if (k === "k") { foldedForDesign = false; $("app").classList.remove("collapsed"); $("search").focus(); $("search").select(); return; }
     if (k === "d") return toggleDesign();
     if (k === "m") return toggleVoice();
     if (e.key === "Tab") return step(e.shiftKey ? -1 : 1);
@@ -1498,7 +1498,7 @@
     if (!src || !designKey()) return outside();
     const res = await resolveSrc(src, curTerm()?.cwd).catch(() => null);
     if (!res) return outside();
-    if (!design.open) { design.open = true; store.set("st-design-open", true); requestAnimationFrame(refit); }
+    if (!design.open) { design.open = true; store.set("st-design-open", true); foldForDesign(true); requestAnimationFrame(refit); }
     pickDesign(res.path || src, false);
   }
   async function resolveSrc(src, cwd) {
@@ -1582,8 +1582,16 @@
     const k = designKey(); if (!k) return;
     const d = designOf(k); if (d.src !== src) d.prev = d.src; d.src = src; d.follow = follow; saveDesign(); showDesign(true);
   }
+  // The sidebar folds away while the Design panel is open, and comes back when it closes.
+  let foldedForDesign = false;
+  function foldForDesign(open) {
+    const app = $("app");
+    if (open && !app.classList.contains("collapsed")) { app.classList.add("collapsed"); foldedForDesign = true; }
+    else if (!open) { app.classList.remove("collapsed"); foldedForDesign = false; }      // closing Design always brings the sidebar back
+  }
+  if (design.open) foldForDesign(true);      // it was open when you last quit
   function toggleDesign(open = !design.open) {
-    design.open = open; store.set("st-design-open", open);
+    design.open = open; store.set("st-design-open", open); foldForDesign(open);
     showDesign(); loadArtifacts();
     requestAnimationFrame(() => { refit(); if (!open) state.panes[state.active]?.term.focus(); });
   }
@@ -1697,7 +1705,7 @@
   }
 
   $("tabs").addEventListener("click", (ev) => {
-    if (ev.target.closest("#toggle")) { $("app").classList.toggle("collapsed"); return setTimeout(refit, 50); }
+    if (ev.target.closest("#toggle")) { $("app").classList.toggle("collapsed"); foldedForDesign = false; return setTimeout(refit, 50); }
     if (ev.target.closest(".plus")) return newTab();
     const chip = ev.target.closest("[data-group]");
     if (chip) {
