@@ -72,6 +72,11 @@ chats keep going. Open it again and they are all still there.
 - **Background picture.** From the same ◐ button, put a picture behind every
   terminal tab and set how strongly it shows. The picture stays on your
   computer.
+- **Websites and local sites in Design.** In the Mac app, a website opens in
+  the panel's own small browser, so sites that refuse to sit inside another
+  page still show and you can sign in to them there. A site running on your
+  own computer (localhost) that refuses the same way is passed through the
+  app, which only talks to your own computer for this.
 - **Skills from GitHub.** The Skills button in the sidebar lets you browse the
   skills people share on GitHub: from people you follow, repositories you
   starred, anyone you add by name, or a search across all of GitHub. Read a

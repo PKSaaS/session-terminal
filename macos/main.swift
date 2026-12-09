@@ -14,11 +14,74 @@ let port = ProcessInfo.processInfo.environment["SESSION_TERMINAL_PORT"] ?? "4732
 let base = "http://127.0.0.1:\(port)"
 let stateDir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".session-terminal")
 
+// The design panel's own small browser, for websites that refuse to be shown inside another page.
+// It has its own settings and no way to talk to the app: a website in it is just a website.
+final class SiteView: NSObject, WKNavigationDelegate, WKUIDelegate {
+    let view: WKWebView
+    var asked = ""
+    var popups: [NSWindow] = []
+
+    override init() {
+        let config = WKWebViewConfiguration()
+        config.preferences.javaScriptCanOpenWindowsAutomatically = true
+        view = WKWebView(frame: .zero, configuration: config)
+        super.init()
+        view.navigationDelegate = self
+        view.uiDelegate = self
+        view.customUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Safari/605.1.15"
+        view.allowsBackForwardNavigationGestures = true
+        view.isHidden = true
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        guard let url = action.request.url, let scheme = url.scheme?.lowercased() else { decisionHandler(.cancel); return }
+        let own = ["127.0.0.1", "localhost"].contains(url.host ?? "") && String(url.port ?? 80) == port
+        let web = ["http", "https", "about", "blob", "data"].contains(scheme)
+        decisionHandler(web && !own ? .allow : .cancel)                 // never the app itself, never other kinds of links
+    }
+
+    // A page that opens a small window of its own (sign in with Google does) gets a real one. It has to be a
+    // real window made from the settings handed in here, or it cannot report back to the page that opened it.
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                 for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        let size = NSSize(width: CGFloat(truncating: windowFeatures.width ?? 520), height: CGFloat(truncating: windowFeatures.height ?? 680))
+        let pop = WKWebView(frame: NSRect(origin: .zero, size: size), configuration: configuration)
+        pop.customUserAgent = view.customUserAgent
+        pop.navigationDelegate = self
+        pop.uiDelegate = self
+        let win = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+        win.title = "Sign in"
+        win.isReleasedWhenClosed = false
+        win.contentView = pop
+        win.center()
+        win.makeKeyAndOrderFront(nil)
+        popups.append(win)
+        return pop
+    }
+
+    func webViewDidClose(_ webView: WKWebView) {                      // the page closed its own window, as sign-in does when done
+        guard let i = popups.firstIndex(where: { $0.contentView === webView }) else { return }
+        popups[i].close()
+        popups.remove(at: i)
+    }
+
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo,
+                 completionHandler: @escaping ([URL]?) -> Void) {
+        guard let window = webView.window else { completionHandler(nil); return }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        panel.beginSheetModal(for: window) { result in completionHandler(result == .OK ? panel.urls : nil) }
+    }
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler {
     var window: NSWindow!
     var webView: WKWebView!
     var startedServer = false
     var designButton: NSButton!
+    var site: SiteView?
     // Voice: the Mac's own speech recognition turns what you say into text for the chat in front.
     let audio = AVAudioEngine()
     var speechRequest: SFSpeechAudioBufferRecognitionRequest?
@@ -139,7 +202,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
     }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame else { return }      // only the app's own page, never a page shown inside it
         guard let body = message.body as? [String: Any] else { return }
+        if message.name == "site" {              // the design panel asks for its own browser, at this place, with this address
+            if (body["hide"] as? Bool) == true { site?.view.isHidden = true; return }
+            guard let address = body["url"] as? String, let url = URL(string: address), ["http", "https"].contains(url.scheme ?? ""),
+                  let x = body["x"] as? Double, let y = body["y"] as? Double,
+                  let w = body["w"] as? Double, let h = body["h"] as? Double else { return }
+            if site == nil { site = SiteView(); webView.addSubview(site!.view) }
+            guard let site = site else { return }
+            let z = Double(webView.pageZoom)
+            site.view.frame = NSRect(x: x * z, y: webView.isFlipped ? y * z : Double(webView.bounds.height) - (y + h) * z, width: w * z, height: h * z)
+            if site.asked != address || (body["reload"] as? Bool) == true { site.asked = address; site.view.load(URLRequest(url: url)) }
+            site.view.isHidden = false
+            return
+        }
         if message.name == "voice" {
             if let code = body["language"] as? String, !code.isEmpty { voiceLanguage = code }   // chosen on the page
             if (body["cancel"] as? Bool) == true { stopVoice(cancel: true) } else if (body["flush"] as? Bool) == true { flushVoice() } else if (body["toggle"] as? Bool) == true { toggleVoice() }
@@ -361,6 +438,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
         config.userContentController.add(self, name: "badge")
         config.userContentController.add(self, name: "design")
         config.userContentController.add(self, name: "theme")
+        config.userContentController.add(self, name: "site")
         config.userContentController.add(self, name: "voice")
         webView = WKWebView(frame: .zero, configuration: config)
         let savedZoom = Double(ProcessInfo.processInfo.environment["SESSION_TERMINAL_ZOOM"] ?? "") ?? UserDefaults.standard.double(forKey: "pageZoom")
@@ -426,10 +504,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
             if let js = ProcessInfo.processInfo.environment["SESSION_TERMINAL_TEST_JS"] {      // for testing: run this on the page first
                 DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self.webView.evaluateJavaScript(js, completionHandler: nil) }
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
+            // For testing: SESSION_TERMINAL_TEST_SCROLL="0.75,0.5" scrolls down at that spot of the window (fractions from the top left).
+            if let spot = ProcessInfo.processInfo.environment["SESSION_TERMINAL_TEST_SCROLL"]?.split(separator: ",").compactMap({ Double($0) }), spot.count == 2 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 4.5) {
+                    // an event without a window reports its screen position as its place in the window, so aim there
+                    let size = self.webView.bounds.size, screenH = NSScreen.screens.first?.frame.height ?? 0
+                    let inWindow = self.webView.convert(NSPoint(x: size.width * spot[0], y: self.webView.isFlipped ? size.height * spot[1] : size.height * (1 - spot[1])), to: nil)
+                    let trackpad = ProcessInfo.processInfo.environment["SESSION_TERMINAL_TEST_TRACKPAD"] != nil    // two-finger scroll has phases
+                    for i in 0..<6 {
+                        guard let e = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: i == 5 && trackpad ? 0 : -150, wheel2: 0, wheel3: 0) else { continue }
+                        if trackpad {
+                            e.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+                            e.setIntegerValueField(.scrollWheelEventScrollPhase, value: i == 0 ? 1 : i == 5 ? 4 : 2)
+                        }
+                        e.location = CGPoint(x: inWindow.x, y: screenH - inWindow.y)
+                        if let event = NSEvent(cgEvent: e) { self.webView.scrollWheel(with: event) }
+                    }
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + (Double(ProcessInfo.processInfo.environment["SESSION_TERMINAL_SNAPSHOT_AFTER"] ?? "") ?? 6)) {
                 self.webView.evaluateJavaScript("document.documentElement.className + ' | theme=' + (document.documentElement.dataset.theme || 'dark') + ' | items=' + document.querySelectorAll('.item').length + ' | ' + location.pathname") { value, error in
                     print("page:", value ?? "nil", error?.localizedDescription ?? "")
                     print("window appearance:", self.window.appearance?.name.rawValue ?? "none")
+                    // the whole window as it is drawn, with the panel's own browser in place
+                    if let whole = self.window.contentView, let rep = whole.bitmapImageRepForCachingDisplay(in: whole.bounds) {
+                        whole.cacheDisplay(in: whole.bounds, to: rep)
+                        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path.replacingOccurrences(of: ".png", with: "-window.png")))
+                    }
+                    if let site = self.site {
+                        print("site view:", site.view.isHidden ? "hidden" : "shown", site.view.frame, site.view.url?.host ?? "no address", "|", site.view.title ?? "")
+                        site.view.takeSnapshot(with: nil) { image, _ in
+                            guard let tiff = image?.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
+                                  let png = rep.representation(using: .png, properties: [:]) else { return }
+                            try? png.write(to: URL(fileURLWithPath: path.replacingOccurrences(of: ".png", with: "-site.png")))
+                        }
+                    }
                     print("frames:", self.webView.frame, self.window.contentView?.frame ?? .zero, self.webView.isHidden)
                     fflush(stdout)
                 }

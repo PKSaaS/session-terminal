@@ -352,6 +352,7 @@
   .dview { flex: 1; min-height: 0; position: relative; display: flex; justify-content: center; overflow: auto; background: var(--deep); }
   .dview .frame { flex: 1 1 auto; width: 100%; display: flex; }
   .dview .frame.sized { flex: none; margin: 12px auto; border: 1px solid var(--raise-2); border-radius: 12px; overflow: hidden; max-width: calc(100% - 24px); }
+  .dview .nsite { flex: 1; display: grid; place-items: center; color: var(--faint); font-size: 12px; background: var(--ink); }
   .dview iframe { flex: 1; width: 100%; height: 100%; border: 0; background: #fff; }
   .dview img, .dview video { max-width: 100%; max-height: 100%; margin: auto; object-fit: contain; }
   .dempty { margin: auto; max-width: 360px; padding: 24px; color: var(--muted); line-height: 1.5; }
@@ -538,6 +539,7 @@
     window.webkit?.messageHandlers?.theme?.postMessage({ light });
   }
   applyTheme(false);
+  window.stOpen = (uri) => openLink(uri);                                              // for the app's self test
   window.stTheme = (next) => { theme = { ...theme, ...next }; applyTheme(false); };      // for the app's self test
   function customColours() {
     closeMenu(); document.querySelector(".modal")?.remove();
@@ -1611,6 +1613,31 @@
     items: [], itemsFor: null, shown: null,
   };
   const nativeDesign = window.webkit?.messageHandlers?.design;
+  // In the Mac app a website from the internet shows in the panel's own small browser, so sites that refuse to sit
+  // inside another page (most do) still open, and you can sign in to them there. The page only says where it goes.
+  const nativeSite = window.webkit?.messageHandlers?.site;
+  let siteLast = "", siteForce = false;
+  function syncSite() {
+    if (!nativeSite) return;
+    const sh = design.shown, el = sh?.native ? sh.el : null;
+    let msg = null;
+    if (el?.isConnected && design.open && !document.hidden && !document.querySelector(".modal, .menu") && !$("work").classList.contains("dragging")) {
+      const b = el.getBoundingClientRect(), v = $("dView").getBoundingClientRect();
+      const x = Math.max(b.left, v.left), y = Math.max(b.top, v.top), w = Math.min(b.right, v.right) - x, h = Math.min(b.bottom, v.bottom) - y;
+      if (w > 40 && h > 40) msg = { url: sh.res.url, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h), reload: siteForce };
+    }
+    const key = msg ? JSON.stringify(msg) : "hide";
+    if (key === siteLast) return;
+    siteLast = key;
+    if (msg) siteForce = false;
+    nativeSite.postMessage(msg || { hide: true });
+  }
+  if (nativeSite) {
+    setInterval(syncSite, 300);
+    addEventListener("resize", syncSite);
+    document.addEventListener("visibilitychange", syncSite);
+    new MutationObserver(syncSite).observe(document.body, { childList: true });
+  }
   if (nativeDesign) document.documentElement.classList.add("titlebtn");
   const KIND = { page: "Page", image: "Image", video: "Video", pdf: "PDF", site: "Site", figma: "Figma" };
   const curTerm = () => state.terms.find((t) => t.id === state.active);
@@ -1641,7 +1668,7 @@
     const outside = () => window.open(uri, "_blank", "noopener");
     let src = null;
     if (/^file:\/\//i.test(uri)) src = fromFileUrl(uri);
-    else { try { const u = new URL(uri); if (DESIGN_HOSTS.test(u.hostname) && !(u.port === location.port && /^(localhost|127\.0\.0\.1)$/.test(u.hostname))) src = uri; } catch (_) {} }
+    else { try { const u = new URL(uri); if ((DESIGN_HOSTS.test(u.hostname) || (nativeSite && /(^|\.)claude\.(ai|site)$/i.test(u.hostname))) && !(u.port === location.port && /^(localhost|127\.0\.0\.1)$/.test(u.hostname))) src = uri; } catch (_) {} }
     if (!src || !designKey()) return outside();
     const res = await resolveSrc(src, curTerm()?.cwd).catch(() => null);
     if (!res) return outside();
@@ -1658,7 +1685,12 @@
       let u; try { u = new URL(src); } catch (_) { return null; }
       if (u.port === location.port && /^(localhost|127\.0\.0\.1)$/.test(u.hostname)) return null;   // never this app inside itself
       if (/(^|\.)figma\.com$/.test(u.hostname)) { const e = figmaEmbed(u); return e ? { kind: "figma", url: e, out: src, label: "Figma" } : null; }
-      return { kind: "site", url: u.href, out: u.href, label: u.host + (u.pathname === "/" ? "" : u.pathname) };
+      let show = u.href;
+      if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(u.hostname)) {      // a local site that refuses to sit inside a panel gets a second door
+        const m = await api(`/api/mirror?url=${encodeURIComponent(u.href)}`).catch(() => null);
+        if (m?.url) show = m.url;
+      }
+      return { kind: "site", url: show, out: u.href, local: /^(localhost|127\.0\.0\.1|\[::1\])$/.test(u.hostname), label: u.host + (u.pathname === "/" ? "" : u.pathname) };
     }
     const r = await api(`/api/preview?path=${encodeURIComponent(src)}&cwd=${encodeURIComponent(cwd || "")}`).catch(() => null);
     if (!r?.ok) return null;
@@ -1713,6 +1745,12 @@
     let el;
     if (r.kind === "image") { el = document.createElement("img"); el.alt = r.label; el.src = withStamp(r); view.appendChild(el); }
     else if (r.kind === "video") { el = document.createElement("video"); el.controls = true; el.playsInline = true; el.src = withStamp(r); view.appendChild(el); }
+    else if (r.kind === "site" && nativeSite && !r.local) {
+      const frame = document.createElement("div"); frame.className = "frame";
+      el = document.createElement("div"); el.className = "nsite"; el.textContent = "Opening " + r.label + "…";
+      frame.appendChild(el); view.appendChild(frame);
+      design.shown.native = true; siteForce = !!force;
+    }
     else {
       const frame = document.createElement("div"); frame.className = "frame";
       el = document.createElement("iframe");
@@ -1724,6 +1762,7 @@
     }
     design.shown.el = el;
     designBar();
+    syncSite();
   }
   function pickDesign(src, follow = false) {
     const k = designKey(); if (!k) return;
@@ -1761,7 +1800,10 @@
     const now = await api(`/api/preview?path=${encodeURIComponent(r.path)}`).catch(() => null);
     if (design.shown !== sh || !now) return;
     if (!now.ok) return showDesign(true);
-    if (now.stamp === r.stamp) return;
+    if (now.stamp === r.stamp) { sh.settling = null; return; }
+    // While files are still being written, wait: refresh once the folder has been quiet for a moment, not on every change.
+    if (sh.settling !== now.stamp) { sh.settling = now.stamp; return; }
+    sh.settling = null;
     r.stamp = now.stamp;
     if (r.kind === "video") {
       const at = sh.el.currentTime, playing = !sh.el.paused;

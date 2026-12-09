@@ -652,6 +652,9 @@ def preview_url(path):
     return f"/preview/{PREVIEW_KEY}{quote(path)}"
 
 
+NOT_PAGE_PARTS = {".md", ".txt", ".map", ".srt", ".vtt"}
+
+
 def preview_stamp(path):
     """Changes when the file, or for a page anything next to it, changes."""
     try:
@@ -669,7 +672,8 @@ def preview_stamp(path):
             seen += 1
             if seen > 600:
                 return newest
-            if os.path.splitext(name)[1].lower() in PREVIEW_TYPES:
+            ext = os.path.splitext(name)[1].lower()
+            if ext in PREVIEW_TYPES and ext not in NOT_PAGE_PARTS:    # notes and logs next to a page are not part of it
                 try:
                     newest = max(newest, os.stat(os.path.join(base, name)).st_mtime)
                 except OSError:
@@ -775,9 +779,168 @@ def chat_artifacts(sid):
     return out
 
 
-KEEP_SCROLL = (b"\n<script>(function(){try{var m=/st-y:(\\d+)/.exec(window.name||''),y=m?+m[1]:0;"
-               b"if(y){var go=function(){scrollTo(0,y)};addEventListener('DOMContentLoaded',go);addEventListener('load',go)}"
-               b"addEventListener('scroll',function(){window.name='st-y:'+Math.round(scrollY)},{passive:true})}catch(e){}})()</script>\n")
+# After a refresh the page goes back to where you were. A page that builds itself is short at first, so it keeps
+# trying for a few seconds, and stops the moment you scroll, click or type yourself.
+KEEP_SCROLL = (b"\n<script>(function(){try{var m=/st-y:(\\d+)/.exec(window.name||''),y=m?+m[1]:0,busy=!!y,t0=Date.now();"
+               b"var go=function(){if(!busy)return;scrollTo({top:y,behavior:'instant'});"
+               b"if(Math.abs(scrollY-y)<2||Date.now()-t0>5000)busy=false};"
+               b"if(y){addEventListener('DOMContentLoaded',go);addEventListener('load',go);"
+               b"var iv=setInterval(function(){go();if(!busy)clearInterval(iv)},100)}"
+               b"['wheel','touchstart','mousedown','keydown'].forEach(function(n){addEventListener(n,function(){busy=false},{passive:true,capture:true})});"
+               b"addEventListener('scroll',function(){if(!busy)window.name='st-y:'+Math.round(scrollY)},{passive:true})}catch(e){}})()</script>\n")
+
+
+# ------------------------------------------------------------------ local sites in the design panel
+# A site running on this computer (localhost:3000 and the like) often tells browsers "do not show me inside
+# another page", and then the design panel stays empty. For those, the app opens a second door on this
+# computer only: it passes every request on to the local site and takes just that one refusal out of the
+# answer. It only ever talks to this computer, and it needs a key that only the design panel has.
+import http.client
+
+MIRROR_KEY = secrets.token_urlsafe(18)
+MIRRORS = {}                       # port of the local site -> port of its second door
+MIRROR_LOCK = threading.Lock()
+MIRROR_MAX = 12
+LOCAL_NAMES = ("localhost", "127.0.0.1", "::1")
+HOP_HEADERS = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailer",
+               "transfer-encoding", "upgrade", "content-length", "host"}
+
+
+def refuses_frames(headers):
+    if headers.get("X-Frame-Options"):
+        return True
+    return any("frame-ancestors" in v.lower() for v in headers.get_all("Content-Security-Policy") or [])
+
+
+def local_site(port, method, path, headers=None, body=None, timeout=30):
+    conn = http.client.HTTPConnection("localhost", port, timeout=timeout)
+    conn.request(method, path, body=body, headers=headers or {})
+    return conn, conn.getresponse()
+
+
+class MirrorHandler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    target = 0
+
+    def log_message(self, fmt, *args):
+        pass
+
+    def cookies(self):
+        parts = [c.strip() for c in (self.headers.get("Cookie") or "").split(";") if c.strip()]
+        mine = [c for c in parts if c.startswith("st_mirror=")]
+        return (mine[0].split("=", 1)[1] if mine else ""), "; ".join(c for c in parts if not c.startswith("st_mirror="))
+
+    def refuse(self, status, text):
+        data = text.encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.wfile.write(data)
+        self.close_connection = True
+
+    def handle_any(self):
+        url = urlparse(self.path)
+        query = parse_qs(url.query, keep_blank_values=True)
+        if "__st" in query:                                   # the design panel's first visit brings the key
+            if not secrets.compare_digest(query["__st"][0], MIRROR_KEY):
+                return self.refuse(403, "Not allowed.")
+            rest = "&".join(p for p in url.query.split("&") if not p.startswith("__st="))
+            self.send_response(302)
+            self.send_header("Location", url.path + ("?" + rest if rest else ""))
+            self.send_header("Set-Cookie", f"st_mirror={MIRROR_KEY}; Path=/; HttpOnly; SameSite=Strict")
+            self.send_header("Content-Length", "0")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
+            return
+        key, other_cookies = self.cookies()
+        if not secrets.compare_digest(key, MIRROR_KEY):
+            return self.refuse(403, "Not allowed.")
+        site = f"localhost:{self.target}"
+        here = self.headers.get("Host") or ""
+        out = {}
+        for name, value in self.headers.items():
+            low = name.lower()
+            if low in HOP_HEADERS or low == "cookie":
+                continue
+            if low in ("origin", "referer") and here:
+                value = value.replace("http://" + here, "http://" + site)
+            out[name] = value
+        out["Host"] = site
+        if other_cookies:
+            out["Cookie"] = other_cookies
+        length = int(self.headers.get("Content-Length") or 0)
+        body = self.rfile.read(length) if length else None
+        try:
+            conn, res = local_site(self.target, self.command, self.path, out, body)
+        except OSError:
+            return self.refuse(502, f"Nothing answers on {site}. Is the local site still running?")
+        try:
+            self.send_response(res.status)
+            for name, value in res.getheaders():
+                low = name.lower()
+                if low in HOP_HEADERS or low == "x-frame-options":
+                    continue
+                if low == "content-security-policy":
+                    value = "; ".join(p for p in value.split(";") if not p.strip().lower().startswith("frame-ancestors"))
+                    if not value.strip():
+                        continue
+                if low == "location" and here:
+                    value = re.sub(r"^https?://(localhost|127\.0\.0\.1|\[::1\]):%d(?=/|$)" % self.target, "http://" + here, value)
+                self.send_header(name, value)
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
+            if self.command != "HEAD":
+                while True:
+                    chunk = res.read(64 * 1024)
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+        except (ConnectionError, OSError):
+            pass
+        finally:
+            conn.close()
+
+    do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = do_HEAD = do_OPTIONS = handle_any
+
+
+def mirror_for(raw):
+    """For a local site that refuses to be shown inside the panel: the address of its second door, else None."""
+    try:
+        u = urlparse(raw)
+        port = u.port or 80
+    except ValueError:
+        return None
+    if u.scheme != "http" or (u.hostname or "") not in LOCAL_NAMES or port == PORT:
+        return None
+    with MIRROR_LOCK:
+        if port in MIRRORS.values():                       # never a door to a door
+            return None
+        door = MIRRORS.get(port)
+    path = (u.path or "/") + ("?" + u.query if u.query else "")
+    if not door:
+        try:
+            conn, res = local_site(port, "GET", path, {"Host": f"localhost:{port}", "Accept": "text/html"}, timeout=4)
+            blocked = refuses_frames(res.headers)
+            conn.close()
+        except OSError:
+            return None
+        if not blocked:
+            return None
+        with MIRROR_LOCK:
+            door = MIRRORS.get(port)
+            if not door:
+                if len(MIRRORS) >= MIRROR_MAX:
+                    return None
+                handler = type("Mirror", (MirrorHandler,), {"target": port})
+                server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+                server.daemon_threads = True
+                threading.Thread(target=server.serve_forever, daemon=True).start()
+                door = MIRRORS[port] = server.server_address[1]
+    return f"http://127.0.0.1:{door}{path}{'&' if u.query else '?'}__st={MIRROR_KEY}"
 
 
 # ------------------------------------------------------------------ skills from GitHub
@@ -1232,6 +1395,8 @@ class Handler(BaseHTTPRequestHandler):
             sid = query.get("session", [""])[0]
             items = chat_artifacts(sid) if UUID_RE.match(sid) else []
             return self.reply(200, {"items": items})
+        if url.path == "/api/mirror":
+            return self.reply(200, {"url": mirror_for(query.get("url", [""])[0])})
         if url.path == "/api/preview":
             raw = query.get("path", [""])[0]
             cwd = query.get("cwd", [""])[0]
