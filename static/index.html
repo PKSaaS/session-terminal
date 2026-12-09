@@ -14,30 +14,43 @@
   /* Green = open here, amber = active elsewhere. The only other colours are
      the ones you give your groups. Everything else is ink, chrome and greys. */
   :root {
-    --ink: #12181c;            /* the terminal panel */
+    --ink: #12181c; --ink-rgb: 18, 24, 28;      /* the terminal panel */
     --chrome: #1a2126;         /* window chrome when there is no vibrancy */
-    --chrome-tint: #1a2126;
-    --raise: rgba(255, 255, 255, .07);
-    --raise-2: rgba(255, 255, 255, .11);
-    --line: rgba(255, 255, 255, .09);
-    --text: #e4eae8; --muted: #9aa8a8; --faint: #73817f;
-    --live: #5fd38d; --elsewhere: #f2b45a; --danger: #ff8a7a;
+    --chrome-tint: var(--chrome); --tint-native: rgba(24, 31, 36, .58);
+    --fg: 255, 255, 255;       /* what is laid over the chrome to raise things */
+    --raise: rgba(var(--fg), .07);
+    --raise-2: rgba(var(--fg), .11);
+    --line: rgba(var(--fg), .09);
+    --text: #e4eae8; --text-rgb: 228, 234, 232; --strong: #fff; --muted: #9aa8a8; --faint: #73817f;
+    --live: #5fd38d; --live-rgb: 95, 211, 141; --live-solid: #1f9d55;
+    --elsewhere: #f2b45a; --else-rgb: 242, 180, 90; --danger: #ff8a7a;
+    --well: var(--well); --sheet: var(--sheet); --deep: var(--deep); --float: var(--float);
+    --accent: var(--text); --on-accent: var(--ink); --on-accent-rgb: var(--ink-rgb); --accent-hover: var(--strong);
+    --gmix: 100%;              /* how much of a group's colour its text keeps */
     --strip: 0px;              /* height of the blended title bar (native app only) */
     --rail: 19px;              /* x position of the timeline */
     --ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
   }
-  .native { --strip: 28px; --chrome-tint: rgba(24, 31, 36, .58); }
+  .native { --strip: 28px; --chrome-tint: var(--tint-native); }
+  [data-theme="light"] {
+    --ink: #ffffff; --ink-rgb: 255, 255, 255; --chrome: #eceff0; --tint-native: rgba(238, 241, 242, .66);
+    --fg: 0, 0, 0; --raise: rgba(var(--fg), .06); --raise-2: rgba(var(--fg), .1); --line: rgba(var(--fg), .12);
+    --text: #1a2227; --text-rgb: 26, 34, 39; --strong: #000; --muted: #55646a; --faint: #7b888c;
+    --live: #1a8f4c; --live-rgb: 26, 143, 76; --live-solid: #5fd38d;
+    --elsewhere: #b56a00; --else-rgb: 200, 125, 10; --danger: #c8402c;
+    --well: rgba(0, 0, 0, .05); --sheet: #ffffff; --deep: #dde2e4; --float: #ffffff; --gmix: 60%;
+  }
 
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; color: var(--text); background: var(--chrome);
     font: 13px/1.35 var(--ui); overflow: hidden; -webkit-font-smoothing: antialiased; }
   .native, .native body { background: transparent; }
   button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: default; }
-  :focus-visible { outline: 2px solid rgba(228, 234, 232, .55); outline-offset: 1px; }
+  :focus-visible { outline: 2px solid rgba(var(--text-rgb), .55); outline-offset: 1px; }
   ::-webkit-scrollbar { width: 8px; height: 8px; }
-  ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .13); border-radius: 4px;
+  ::-webkit-scrollbar-thumb { background: rgba(var(--fg), .13); border-radius: 4px;
     border: 2px solid transparent; background-clip: content-box; }
-  ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, .24); background-clip: content-box; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(var(--fg), .24); background-clip: content-box; }
 
   .app { display: grid; grid-template-columns: 300px 1fr; grid-template-rows: 100%; height: 100vh; }
   .app.collapsed { grid-template-columns: 0 1fr; }
@@ -59,21 +72,22 @@
     border-radius: 8px; padding: 6px 10px; width: 100%; }
   .search input { padding-left: 30px; }
   input::placeholder { color: var(--faint); }
-  input:focus { outline: none; border-color: rgba(228, 234, 232, .4); background: rgba(0, 0, 0, .22); }
+  input:focus { outline: none; border-color: rgba(var(--text-rgb), .4); background: var(--well); }
 
   .btn { border-radius: 8px; padding: 6px 11px; background: var(--raise); white-space: nowrap; }
   .btn:hover { background: var(--raise-2); }
-  .btn.primary { background: var(--text); color: var(--ink); font-weight: 600; }
-  .btn.primary:hover { background: #fff; }
+  .btn.primary { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .btn.primary:hover { background: var(--accent-hover); }
 
-  .toolswitch { display: flex; gap: 3px; padding: 3px; margin-top: 8px; border-radius: 10px; background: rgba(0, 0, 0, .25); }
+  .toolswitch { display: flex; gap: 3px; padding: 3px; margin-top: 8px; border-radius: 10px; background: var(--well); }
   .toolswitch button { flex: 1; height: 26px; border-radius: 7px; color: var(--muted); font-weight: 600; }
   .toolswitch button:hover { color: var(--text); }
-  .toolswitch button.on { background: var(--text); color: var(--ink); }
+  .toolswitch button.on { background: var(--accent); color: var(--on-accent); }
   .toolmark { font-size: 10px; font-weight: 700; letter-spacing: .03em; padding: 1px 4px; border-radius: 4px; flex: none;
     color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
-  .tab.active .toolmark { color: rgba(18, 24, 28, .7); box-shadow: inset 0 0 0 1px rgba(18, 24, 28, .3); }
-  .scope { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 2px; }
+  .tab.active .toolmark { color: rgba(var(--on-accent-rgb), .7); box-shadow: inset 0 0 0 1px rgba(var(--on-accent-rgb), .3); }
+  .scope { display: flex; align-items: center; gap: 6px; padding: 0 2px; }
+  .scope select { flex: 1 1 auto; min-width: 0; width: 0; text-overflow: ellipsis; }
   select { font: inherit; font-size: 12px; color: var(--muted); background: transparent; border: 0; padding: 2px 16px 2px 0;
     max-width: 100%; appearance: none; -webkit-appearance: none; text-overflow: ellipsis;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M1 1l3 3 3-3' stroke='%2394a2a3' fill='none' stroke-width='1.3' stroke-linecap='round'/%3E%3C/svg%3E");
@@ -83,7 +97,7 @@
   .searchinfo { color: var(--muted); font-size: 12px; display: none; padding: 0 2px; }
   .searchinfo button { color: var(--text); text-decoration: underline; }
 
-  .newbox { display: none; flex-direction: column; gap: 8px; padding: 10px; background: rgba(0, 0, 0, .22);
+  .newbox { display: none; flex-direction: column; gap: 8px; padding: 10px; background: var(--well);
     border: 1px solid var(--line); border-radius: 10px; }
   .newbox.open { display: flex; }
   .newbox label { color: var(--muted); font-size: 12px; }
@@ -98,12 +112,12 @@
     width: 1px; background: var(--line); }
   .list > :first-child::before { top: 50%; }
   .item:hover { background: var(--raise); }
-  .item.active { background: rgba(255, 255, 255, .15); box-shadow: inset 3px 0 0 var(--text); }
-  .item.active .title { font-weight: 600; color: #fff; }
+  .item.active { background: rgba(var(--fg), .15); box-shadow: inset 3px 0 0 var(--text); }
+  .item.active .title { font-weight: 600; color: var(--strong); }
   .node { position: absolute; left: calc(var(--rail) - 6px); top: 14px; width: 5px; height: 5px; margin: -2.5px 0 0 -2px;
     border-radius: 50%; background: var(--faint); }
   .node.live { width: 9px; height: 9px; margin: -4.5px 0 0 -4px; background: var(--live);
-    box-shadow: 0 0 0 3px rgba(95, 211, 141, .18); }
+    box-shadow: 0 0 0 3px rgba(var(--live-rgb), .18); }
   .node.elsewhere { width: 9px; height: 9px; margin: -4.5px 0 0 -4px; background: var(--chrome);
     border: 1.5px solid var(--elsewhere); }
   .node.ended { width: 9px; height: 9px; margin: -4.5px 0 0 -4px; background: var(--faint); }
@@ -134,11 +148,11 @@
     border-radius: 8px; color: var(--muted); white-space: nowrap; }
   .tab:hover { background: var(--raise); }
   /* the tab you are in: a solid light pill, so it cannot be missed */
-  .tab.active { background: var(--text); color: var(--ink); font-weight: 600; }
-  .tab.active:hover { background: #fff; }
-  .tab.active .x { color: rgba(18, 24, 28, .6); }
-  .tab.active .x:hover { color: var(--ink); background: rgba(18, 24, 28, .12); }
-  .tab.active .pip.live { background: #1f9d55; }
+  .tab.active { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .tab.active:hover { background: var(--accent-hover); }
+  .tab.active .x { color: rgba(var(--on-accent-rgb), .6); }
+  .tab.active .x:hover { color: var(--on-accent); background: rgba(var(--on-accent-rgb), .12); }
+  .tab.active .pip.live { background: var(--live-solid); }
   .tab:not(.active) { opacity: .82; }
   .tab:not(.active):hover, .tab.attention { opacity: 1; }
   .tab .pip { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
@@ -149,7 +163,7 @@
   .hand { flex: none; font-size: 13px; line-height: 1; animation: wave 1.6s ease-in-out 3; transform-origin: 60% 90%; }
   @keyframes wave { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-14deg); } 75% { transform: rotate(12deg); } }
   @media (prefers-reduced-motion: reduce) { .hand { animation: none; } }
-  .tab.attention { color: var(--text); background: rgba(242, 180, 90, .16); }
+  .tab.attention { color: var(--text); background: rgba(var(--else-rgb), .16); }
   .tab.pinned .hand { position: absolute; right: 1px; top: 1px; font-size: 10px; }
   .item .hand { margin-right: 5px; }
   .day.needs { color: var(--elsewhere); }
@@ -161,6 +175,8 @@
 
   .stage { flex: 1; position: relative; margin: 0 10px 10px 0; min-height: 0; background: var(--ink);
     border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .stage.has-bg { background: linear-gradient(rgba(var(--ink-rgb), var(--bg-dim, .75)), rgba(var(--ink-rgb), var(--bg-dim, .75))), var(--bg-img) center / cover no-repeat; }
+  .sheet input[type="range"] { width: 100%; padding: 0; }
   .app.collapsed .stage { margin-left: 10px; }
   .pane { position: absolute; inset: 0 0 8px 0; padding: 10px 4px 0 22px; display: none; }
   .pane.active { display: block; }
@@ -172,7 +188,7 @@
   .welcome p { color: var(--muted); margin: 0 0 18px; line-height: 1.5; }
   .legend { display: grid; grid-template-columns: 18px 1fr; gap: 9px 8px; align-items: center; color: var(--muted); margin: 0 0 20px; }
   .legend i { justify-self: center; width: 9px; height: 9px; border-radius: 50%; }
-  .legend .l1 { background: var(--live); box-shadow: 0 0 0 3px rgba(95, 211, 141, .18); }
+  .legend .l1 { background: var(--live); box-shadow: 0 0 0 3px rgba(var(--live-rgb), .18); }
   .legend .l2 { border: 1.5px solid var(--elsewhere); }
   .keys { color: var(--faint); font-size: 12px; display: flex; gap: 18px; flex-wrap: wrap; }
   kbd.k { font: 11px var(--ui); color: var(--muted); background: var(--raise); border-radius: 5px; padding: 2px 6px; margin-right: 5px; }
@@ -190,7 +206,7 @@
     font-size: 12px; font-weight: 600; display: flex; align-items: center; gap: 6px; max-width: 160px; white-space: nowrap; }
   .gchip span { overflow: hidden; text-overflow: ellipsis; }
   .gchip b { font-weight: 600; opacity: .7; }
-  .gchip.collapsed { background: transparent; color: var(--g); box-shadow: inset 0 0 0 1.5px var(--g); }
+  .gchip.collapsed { background: transparent; color: color-mix(in srgb, var(--g) var(--gmix), #000); box-shadow: inset 0 0 0 1.5px var(--g); }
   .tab.grouped { box-shadow: inset 0 -2px 0 var(--g); border-radius: 8px 8px 3px 3px; }
   .tab.grouped.active { box-shadow: inset 0 -3px 0 var(--g); }
   .tab.dragging { opacity: .4; }
@@ -200,10 +216,12 @@
   .tab.pinned.arming { box-shadow: inset 0 0 0 1.5px var(--danger); color: var(--danger); }
   .agentnode { width: 9px; height: 9px; margin: -4.5px 0 0 -4px; background: var(--g); border-radius: 3px; transform: rotate(45deg); }
   .ghead .actions button.wide { width: auto; white-space: nowrap; flex: none; padding: 0 8px; height: 20px; color: var(--text); background: var(--raise-2); }
+  .sheet .colors { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .sheet input[type="color"] { width: 100%; height: 34px; padding: 2px; cursor: pointer; }
   .skillsbtn { flex: none; padding: 3px 9px; font-size: 12px; color: var(--muted); }
   .skillsbtn:hover { color: var(--text); }
   .gh { width: min(1120px, 100%); height: min(740px, 100%); display: grid; grid-template-columns: 236px 290px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr);
-    border-radius: 14px; background: #222b31; border: 1px solid var(--line); box-shadow: 0 20px 60px rgba(0, 0, 0, .55); overflow: hidden; }
+    border-radius: 14px; background: var(--sheet); border: 1px solid var(--line); box-shadow: 0 20px 60px rgba(0, 0, 0, .55); overflow: hidden; }
   .gh header { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
   .gh header h2 { margin: 0; font-size: 15px; } .gh header span { color: var(--faint); font-size: 12px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .gh .col2 { min-height: 0; overflow: auto; border-right: 1px solid var(--line); padding: 8px; display: flex; flex-direction: column; gap: 2px; }
@@ -218,28 +236,28 @@
   .gh .it i { flex: none; font-style: normal; font-size: 11px; color: var(--live); }
   .gh .it .rm { flex: none; color: var(--faint); padding: 0 4px; border-radius: 4px; visibility: hidden; } .gh .it:hover .rm { visibility: visible; } .gh .it .rm:hover { color: var(--text); }
   .gh form { display: flex; gap: 6px; padding: 2px 2px 6px; }
-  .gh input { flex: 1; min-width: 0; padding: 6px 9px; border-radius: 7px; border: 1px solid var(--line); background: rgba(0, 0, 0, .25); color: var(--text); font: inherit; font-size: 12.5px; outline: none; }
+  .gh input { flex: 1; min-width: 0; padding: 6px 9px; border-radius: 7px; border: 1px solid var(--line); background: var(--well); color: var(--text); font: inherit; font-size: 12.5px; outline: none; }
   .gh input:focus { border-color: var(--muted); }
   .gh .note.limit { margin: 0 2px 4px; padding: 7px 9px; border-radius: 8px; background: var(--raise); font-size: 11.5px; color: var(--muted); } .gh .note.limit b { color: var(--text); font-weight: 600; }
   .gh .note { color: var(--faint); font-size: 12.5px; padding: 8px; line-height: 1.45; } .gh .note.bad { color: var(--elsewhere); }
   .gh .view h2 { margin: 0; font-size: 17px; } .gh .view .from { color: var(--muted); font-size: 12.5px; } .gh .view .from a { color: var(--text); }
   .gh .acts { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .gh .acts span { color: var(--muted); font-size: 12.5px; }
-  .gh .warn { padding: 9px 11px; border-radius: 9px; background: rgba(242, 180, 90, .12); border: 1px solid rgba(242, 180, 90, .35); font-size: 12.5px; line-height: 1.45; }
+  .gh .warn { padding: 9px 11px; border-radius: 9px; background: rgba(var(--else-rgb), .12); border: 1px solid rgba(var(--else-rgb), .35); font-size: 12.5px; line-height: 1.45; }
   .gh .warn code { font-size: 12px; } .gh .files { color: var(--muted); font-size: 12px; line-height: 1.6; } .gh .files code { color: var(--text); }
-  .gh pre { margin: 0; padding: 12px; border-radius: 9px; background: rgba(0, 0, 0, .28); border: 1px solid var(--line); white-space: pre-wrap; word-break: break-word;
+  .gh pre { margin: 0; padding: 12px; border-radius: 9px; background: var(--well); border: 1px solid var(--line); white-space: pre-wrap; word-break: break-word;
     font: 12px/1.5 "SF Mono", Menlo, monospace; color: var(--text); user-select: text; -webkit-user-select: text; }
   @media (max-width: 860px) { .gh { grid-template-columns: 170px 200px minmax(0, 1fr); } }
   .modal { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, .45); display: grid; place-items: center; padding: 20px; }
   .sheet { width: min(440px, 100%); max-height: 100%; overflow: auto; display: flex; flex-direction: column; gap: 12px; padding: 18px;
-    border-radius: 14px; background: #222b31; border: 1px solid var(--line); box-shadow: 0 20px 60px rgba(0, 0, 0, .55); }
+    border-radius: 14px; background: var(--sheet); border: 1px solid var(--line); box-shadow: 0 20px 60px rgba(0, 0, 0, .55); }
   .sheet h2 { margin: 0 0 2px; font-size: 15px; }
   .sheet label { display: flex; flex-direction: column; gap: 5px; color: var(--muted); font-size: 12px; }
   .sheet label em { font-style: normal; color: var(--faint); }
-  .sheet input, .sheet textarea { padding: 7px 9px; border-radius: 7px; border: 1px solid var(--line); background: rgba(0, 0, 0, .25);
+  .sheet input, .sheet textarea { padding: 7px 9px; border-radius: 7px; border: 1px solid var(--line); background: var(--well);
     color: var(--text); font: 13px/1.4 var(--ui); outline: none; resize: vertical; }
   .sheet input:focus, .sheet textarea:focus { border-color: var(--muted); }
   .sheet .skillnote { color: var(--faint); font-size: 12px; margin-top: -6px; min-height: 16px; }
-  .sheet .kind { display: flex; gap: 4px; padding: 3px; border-radius: 9px; background: rgba(0, 0, 0, .25); }
+  .sheet .kind { display: flex; gap: 4px; padding: 3px; border-radius: 9px; background: var(--well); }
   .sheet .kind button { flex: 1; padding: 6px 8px; border-radius: 7px; color: var(--muted); font-size: 12.5px; }
   .sheet .kind button.on { background: var(--raise-2); color: var(--text); font-weight: 600; }
   .sheet .chatpick { display: none; flex-direction: column; gap: 7px; }
@@ -256,16 +274,16 @@
   .sheet .row { display: flex; gap: 8px; align-items: center; }
   .btn.danger { color: var(--danger); }
   .stale { display: none; margin-top: 8px; padding: 8px 10px; border-radius: 8px; font-size: 12px; line-height: 1.4;
-    color: var(--text); background: rgba(242, 180, 90, .16); border: 1px solid rgba(242, 180, 90, .4); }
+    color: var(--text); background: rgba(var(--else-rgb), .16); border: 1px solid rgba(var(--else-rgb), .4); }
   .views { display: flex; flex-wrap: wrap; gap: 5px; padding: 8px 2px 2px; }
   .vchip { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: 12px; max-width: 100%;
     color: var(--muted); background: var(--raise); font-size: 12px; white-space: nowrap; }
   .vchip span { overflow: hidden; text-overflow: ellipsis; }
   .vchip b { font-weight: 400; color: var(--faint); }
   .vchip:hover { color: var(--text); background: var(--raise-2); }
-  .vchip.on { color: #10161a; background: var(--text); font-weight: 600; }
-  .vchip.on b { color: rgba(16, 22, 26, .6); }
-  .vchip.on .gdot { box-shadow: 0 0 0 1px rgba(16, 22, 26, .35); }
+  .vchip.on { color: var(--on-accent); background: var(--accent); font-weight: 600; }
+  .vchip.on b { color: rgba(var(--on-accent-rgb), .6); }
+  .vchip.on .gdot { box-shadow: 0 0 0 1px rgba(var(--on-accent-rgb), .35); }
   .vchip.add { padding: 0; width: 24px; justify-content: center; font-size: 15px; }
   .tab.drop, .gchip.drop, .ghead.drop, .vchip.drop { outline: 1.5px solid var(--text); outline-offset: -1px; }
   .plus { flex: none; width: 26px; height: 26px; border-radius: 8px; color: var(--muted); font-size: 17px; line-height: 1; }
@@ -279,10 +297,10 @@
   .ghead .chev { color: var(--faint); width: 10px; text-align: center; flex: none; }
   .ghead:hover .actions { display: flex; }
   .ghead .actions button { width: 22px; }
-  .gtag { color: var(--g); margin-left: 6px; }
+  .gtag { color: color-mix(in srgb, var(--g) var(--gmix), #000); margin-left: 6px; }
   .hint { color: var(--faint); font-size: 12px; padding: 2px 10px 6px 34px; }
   .menu { position: fixed; z-index: 50; min-width: 210px; max-width: 280px; padding: 5px; border-radius: 10px;
-    background: #222b31; border: 1px solid var(--line); box-shadow: 0 12px 34px rgba(0, 0, 0, .5); }
+    background: var(--sheet); border: 1px solid var(--line); box-shadow: 0 12px 34px rgba(0, 0, 0, .5); }
   .menu hr { border: 0; border-top: 1px solid var(--line); margin: 5px 4px; }
   .menu .mhead { color: var(--faint); font-size: 11.5px; padding: 4px 8px 3px; }
   .menu .mitem { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 8px; border-radius: 6px; text-align: left; color: var(--text); }
@@ -292,11 +310,11 @@
   .menu .mitem.danger { color: var(--danger); }
   .menu .mitem kbd, .menu .mitem b { color: var(--faint); font: inherit; font-size: 12px; }
   .menu input { width: 100%; margin: 3px 0; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--line);
-    background: rgba(0, 0, 0, .25); color: var(--text); font: inherit; outline: none; }
+    background: var(--well); color: var(--text); font: inherit; outline: none; }
   .menu input:focus { border-color: var(--muted); }
   .menu .swatches { display: flex; gap: 7px; padding: 6px 8px; }
   .menu .swatches button { width: 16px; height: 16px; border-radius: 50%; background: var(--g); }
-  .menu .swatches button.on { box-shadow: 0 0 0 2px #222b31, 0 0 0 3.5px var(--g); }
+  .menu .swatches button.on { box-shadow: 0 0 0 2px var(--sheet), 0 0 0 3.5px var(--g); }
 
   /* ------------------------------------------------ design panel */
   .tabrow { display: flex; align-items: center; flex: none; }
@@ -331,7 +349,7 @@
   .dbar .dpick svg { flex: none; color: var(--faint); }
   .seg { display: flex; flex: none; background: var(--raise); border-radius: 8px; padding: 1px; }
   .seg button { height: 24px; font-size: 12px; }
-  .dview { flex: 1; min-height: 0; position: relative; display: flex; justify-content: center; overflow: auto; background: #0d1215; }
+  .dview { flex: 1; min-height: 0; position: relative; display: flex; justify-content: center; overflow: auto; background: var(--deep); }
   .dview .frame { flex: 1 1 auto; width: 100%; display: flex; }
   .dview .frame.sized { flex: none; margin: 12px auto; border: 1px solid var(--raise-2); border-radius: 12px; overflow: hidden; max-width: calc(100% - 24px); }
   .dview iframe { flex: 1; width: 100%; height: 100%; border: 0; background: #fff; }
@@ -348,7 +366,7 @@
   /* ------------------------------------------------ voice */
   /* the microphone sits in the corner of the chat, next to where you type */
   .micbtn { position: absolute; left: 1px; bottom: 16px; z-index: 21; width: 38px; height: 38px; border-radius: 50%; display: none;
-    place-items: center; color: var(--text); background: #2a343b; border: 1px solid var(--raise-2); box-shadow: 0 6px 18px rgba(0, 0, 0, .4); opacity: .78; }
+    place-items: center; color: var(--text); background: var(--float); border: 1px solid var(--raise-2); box-shadow: 0 6px 18px rgba(0, 0, 0, .4); opacity: .78; }
   .micbtn.ready { display: grid; }
   /* placed on the status line under the prompt, right after the model name */
   .micbtn.inline { right: auto; bottom: auto; width: 34px; height: 34px; box-shadow: none; opacity: .95; }
@@ -359,7 +377,7 @@
   @keyframes micpulse { 0% { box-shadow: 0 0 0 0 rgba(229, 72, 77, .55); } 100% { box-shadow: 0 0 0 14px rgba(229, 72, 77, 0); } }
   @media (prefers-reduced-motion: reduce) { .micbtn.on { animation: none; } }
   .voice { position: absolute; left: 36px; bottom: 16px; z-index: 20; max-width: min(640px, calc(100% - 90px));
-    display: none; align-items: flex-start; gap: 10px; padding: 9px 14px; border-radius: 14px; background: #222b31; border: 1px solid var(--raise-2);
+    display: none; align-items: flex-start; gap: 10px; padding: 9px 14px; border-radius: 14px; background: var(--sheet); border: 1px solid var(--raise-2);
     box-shadow: 0 10px 30px rgba(0, 0, 0, .45); line-height: 1.4; }
   .voice.on { display: flex; }
   .voice i { flex: none; width: 9px; height: 9px; margin-top: 5px; border-radius: 50%; background: #ff5b4f; animation: pulse 1.1s ease-in-out infinite; }
@@ -392,7 +410,7 @@
       </div>
       <div class="toolswitch" id="toolSwitch" role="tablist" aria-label="Which assistant">
         <button data-tool="claude" role="tab">Claude</button><button data-tool="codex" role="tab">Codex</button></div>
-      <div class="scope"><select id="folder" aria-label="Show chats from"></select><button class="btn skillsbtn" id="skillsBtn" title="Browse and install skills that people share on GitHub">Skills</button></div>
+      <div class="scope"><select id="folder" aria-label="Show chats from"></select><button class="btn skillsbtn" id="themeBtn" title="Light, dark or your own colours" aria-label="Colours">◐</button><button class="btn skillsbtn" id="skillsBtn" title="Browse and install skills that people share on GitHub">Skills</button></div>
       <div class="searchinfo" id="searchInfo"></div>
       <div class="stale" id="stale" role="status"><b>Update installed.</b> Quit Session Terminal (⌘Q) and open it again to finish. Your open tabs come back. Until then, new features may not save.</div>
       <div class="views" id="views" role="tablist" aria-label="Which chats to show"></div>
@@ -479,6 +497,136 @@
   }
   const post = (path, body) => api(path, { method: "POST", body: JSON.stringify(body) });
 
+
+  // ------------------------------------------------------------- colours
+  // Dark, light, or your own: a background and a highlight colour. Everything else follows from those two.
+  const LIGHT_ANSI = { black: "#24292f", red: "#cf222e", green: "#116329", yellow: "#7a4e00", blue: "#0969da", magenta: "#8250df", cyan: "#1b7c83", white: "#6e7781",
+    brightBlack: "#57606a", brightRed: "#a40e26", brightGreen: "#1a7f37", brightYellow: "#633c01", brightBlue: "#218bff", brightMagenta: "#a475f9", brightCyan: "#3192aa", brightWhite: "#8c959f" };
+  const hexRgb = (hex) => { const m = /^#?([0-9a-f]{6})$/i.exec(hex || ""); const n = m ? parseInt(m[1], 16) : 0; return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
+  const rgbHex = (c) => "#" + c.map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("");
+  const mixRgb = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+  const lumOf = (c) => { const f = (v) => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }; return .2126 * f(c[0]) + .7152 * f(c[1]) + .0722 * f(c[2]); };
+  let theme = store.get("st-theme", { mode: "dark" });
+  if (!theme || !["dark", "light", "custom"].includes(theme.mode)) theme = { mode: "dark" };
+  const CUSTOM_VARS = ["--ink", "--ink-rgb", "--chrome", "--tint-native", "--sheet", "--deep", "--float", "--accent", "--on-accent", "--on-accent-rgb", "--accent-hover"];
+  const themeIsLight = () => document.documentElement.dataset.theme === "light";
+  function termTheme() {
+    const cs = getComputedStyle(document.documentElement), v = (n) => cs.getPropertyValue(n).trim();
+    const custom = theme.mode === "custom";
+    const base = { background: v("--ink"), foreground: v("--text"), cursor: custom ? theme.accent : themeIsLight() ? "#b56a00" : "#f2b45a", cursorAccent: v("--ink"),
+      selectionBackground: `rgba(${v("--text-rgb")},.22)` };
+    return themeIsLight() ? { ...base, ...LIGHT_ANSI } : base;
+  }
+  function applyTheme(save = true) {
+    const root = document.documentElement;
+    CUSTOM_VARS.forEach((n) => root.style.removeProperty(n));
+    let light = theme.mode === "light";
+    if (theme.mode === "custom") {
+      const bg = hexRgb(theme.bg), ac = hexRgb(theme.accent);
+      light = lumOf(bg) > .4;
+      const far = light ? [0, 0, 0] : [255, 255, 255], onAc = lumOf(ac) > .45 ? [16, 22, 26] : [255, 255, 255];
+      const chrome = mixRgb(bg, far, light ? .06 : .045);
+      const set = { "--ink": rgbHex(bg), "--ink-rgb": bg.join(", "), "--chrome": rgbHex(chrome), "--tint-native": `rgba(${chrome.map(Math.round).join(", ")}, .62)`,
+        "--sheet": rgbHex(light ? mixRgb(bg, [255, 255, 255], .6) : mixRgb(bg, far, .09)), "--deep": rgbHex(mixRgb(bg, [0, 0, 0], light ? .1 : .28)),
+        "--float": rgbHex(light ? mixRgb(bg, [255, 255, 255], .6) : mixRgb(bg, far, .13)),
+        "--accent": rgbHex(ac), "--on-accent": rgbHex(onAc), "--on-accent-rgb": onAc.join(", "), "--accent-hover": rgbHex(mixRgb(ac, lumOf(ac) > .45 ? [255, 255, 255] : far, .18)) };
+      for (const [n, val] of Object.entries(set)) root.style.setProperty(n, val);
+    }
+    if (light) root.dataset.theme = "light"; else delete root.dataset.theme;
+    if (save) store.set("st-theme", theme);
+    for (const p of Object.values(state?.panes || {})) { p.term.options.theme = termTheme(); p.term.options.minimumContrastRatio = light ? 4.5 : 1; }
+    window.webkit?.messageHandlers?.theme?.postMessage({ light });
+  }
+  applyTheme(false);
+  window.stTheme = (next) => { theme = { ...theme, ...next }; applyTheme(false); };      // for the app's self test
+  function customColours() {
+    closeMenu(); document.querySelector(".modal")?.remove();
+    const before = { ...theme };
+    const cs = getComputedStyle(document.documentElement);
+    const now = { bg: theme.bg || rgbHex(hexRgb(cs.getPropertyValue("--ink").trim())), accent: theme.accent || "#f2b45a" };
+    const m = document.createElement("div");
+    m.className = "modal";
+    m.innerHTML = `<form class="sheet" autocomplete="off">
+      <h2>Your own colours</h2>
+      <div class="colors">
+        <label>Background<input type="color" name="bg" value="${esc(now.bg)}"></label>
+        <label>Highlight<input type="color" name="accent" value="${esc(now.accent)}"></label>
+      </div>
+      <div class="skillnote">Pick two colours and watch the window change. Text switches between light and dark by itself so it stays readable.</div>
+      <div class="row" style="justify-content:flex-end"><button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary">Use these colours</button></div></form>`;
+    document.body.appendChild(m);
+    const f = m.querySelector("form");
+    const live = () => { theme = { mode: "custom", bg: f.bg.value, accent: f.accent.value }; applyTheme(false); };
+    f.addEventListener("input", live); live();
+    const cancel = () => { theme = before; applyTheme(false); m.remove(); };
+    m.addEventListener("mousedown", (e) => { if (e.target === m) cancel(); });
+    m.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Escape") cancel(); });
+    m.querySelector("[data-cancel]").onclick = cancel;
+    f.onsubmit = (e) => { e.preventDefault(); applyTheme(true); m.remove(); };
+  }
+  $("themeBtn").addEventListener("click", (e) => {
+    const r = e.currentTarget.getBoundingClientRect(), tick = (m) => (theme.mode === m ? "✓  " : "     ");
+    showMenu(r.left, r.bottom + 4, [{ heading: "Colours" },
+      { label: tick("dark") + "Dark", action: () => { theme = { ...theme, mode: "dark" }; applyTheme(); } },
+      { label: tick("light") + "Light", action: () => { theme = { ...theme, mode: "light" }; applyTheme(); } },
+      { label: tick("custom") + "Your own colours…", action: customColours },
+      { heading: "Behind the terminal" },
+      { label: (localStorage.getItem("st-bg-img") ? "✓  " : "     ") + "Background picture…", action: backgroundPicture }]);
+    e.stopPropagation();
+  });
+
+  // ------------------------------------------------------------- background picture
+  // A picture behind every terminal. It is shrunk and kept in this app's own storage on this computer, nothing is uploaded.
+  let bgUrl = null;
+  function applyBackground() {
+    const data = localStorage.getItem("st-bg-img"), stage = document.querySelector(".stage");
+    if (bgUrl) { URL.revokeObjectURL(bgUrl); bgUrl = null; }
+    if (!data) { stage.classList.remove("has-bg"); return; }
+    const bin = atob(data.split(",")[1]), bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    bgUrl = URL.createObjectURL(new Blob([bytes], { type: "image/jpeg" }));
+    stage.style.setProperty("--bg-img", `url("${bgUrl}")`);
+    stage.style.setProperty("--bg-dim", String(1 - store.get("st-bg-show", 25) / 100));
+    stage.classList.add("has-bg");
+  }
+  function keepPicture(source) {                      // an <img> or canvas: shrink until it fits in storage
+    for (const side of [2400, 1800, 1200, 800]) {
+      const k = Math.min(1, side / Math.max(source.width, source.height)), c = document.createElement("canvas");
+      c.width = Math.round(source.width * k); c.height = Math.round(source.height * k);
+      c.getContext("2d").drawImage(source, 0, 0, c.width, c.height);
+      try { localStorage.setItem("st-bg-img", c.toDataURL("image/jpeg", .84)); return true; } catch (_) {}
+    }
+    return false;
+  }
+  window.stBackground = (canvas, show) => { keepPicture(canvas); if (show) store.set("st-bg-show", show); applyBackground(); };   // for the app's self test
+  function backgroundPicture() {
+    closeMenu(); document.querySelector(".modal")?.remove();
+    const m = document.createElement("div");
+    m.className = "modal";
+    m.innerHTML = `<form class="sheet" autocomplete="off">
+      <h2>Background picture</h2>
+      <input type="file" name="file" accept="image/*" hidden>
+      <div class="row"><button type="button" class="btn primary" data-pick>Choose a picture…</button><button type="button" class="btn" data-remove>Remove picture</button></div>
+      <label>How strongly the picture shows<input type="range" name="show" min="5" max="70" value="${store.get("st-bg-show", 25)}"></label>
+      <div class="skillnote" data-note>The picture sits behind every terminal tab. Keep it faint so the text stays easy to read. It stays on this computer.</div>
+      <div class="row" style="justify-content:flex-end"><button class="btn">Done</button></div></form>`;
+    document.body.appendChild(m);
+    const f = m.querySelector("form"), note = m.querySelector("[data-note]");
+    m.querySelector("[data-pick]").onclick = () => f.file.click();
+    f.file.onchange = () => {
+      const file = f.file.files[0]; if (!file) return;
+      const img = new Image(), url = URL.createObjectURL(file);
+      img.onload = () => { URL.revokeObjectURL(url); if (keepPicture(img)) applyBackground(); else note.textContent = "That picture is too large to keep. Try a smaller one."; };
+      img.onerror = () => { URL.revokeObjectURL(url); note.textContent = "That file could not be read as a picture."; };
+      img.src = url;
+    };
+    f.show.oninput = () => { store.set("st-bg-show", Number(f.show.value)); applyBackground(); };
+    m.querySelector("[data-remove]").onclick = () => { localStorage.removeItem("st-bg-img"); applyBackground(); };
+    m.addEventListener("mousedown", (e) => { if (e.target === m) m.remove(); });
+    m.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Escape") m.remove(); });
+    f.onsubmit = (e) => { e.preventDefault(); m.remove(); };
+  }
+  applyBackground();
 
   // ------------------------------------------------------------- skills from GitHub
   // Browse the skills people share on GitHub, read one in full, then install it.
@@ -1139,8 +1287,7 @@
       fontFamily: '"SF Mono", "JetBrains Mono", Menlo, Monaco, monospace', fontSize: 13, lineHeight: 1.2,
       cursorBlink: true, scrollback: 10000, allowProposedApi: true, macOptionIsMeta: false,
       linkHandler: { activate: (e, uri) => openLink(uri) },      // links the chat prints as links (file paths)
-      theme: { background: "#12181c", foreground: "#e4eae8", cursor: "#f2b45a", cursorAccent: "#12181c",
-               selectionBackground: "rgba(228,234,232,.22)" },
+      theme: termTheme(), minimumContrastRatio: themeIsLight() ? 4.5 : 1,
     });
     const fit = new FitAddon.FitAddon();
     term.loadAddon(fit);

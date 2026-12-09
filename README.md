@@ -66,6 +66,12 @@ chats keep going. Open it again and they are all still there.
   ✋ back on it, so you remember to come back.
 - **Zoom.** ⌘+ and ⌘− make everything bigger or smaller, ⌘0 goes back to
   normal. The app remembers your choice.
+- **Light, dark or your own colours.** The ◐ button in the sidebar switches
+  between dark and light, or lets you pick a background and a highlight colour
+  of your own. Text flips between light and dark so it stays readable.
+- **Background picture.** From the same ◐ button, put a picture behind every
+  terminal tab and set how strongly it shows. The picture stays on your
+  computer.
 - **Skills from GitHub.** The Skills button in the sidebar lets you browse the
   skills people share on GitHub: from people you follow, repositories you
   starred, anyone you add by name, or a search across all of GitHub. Read a

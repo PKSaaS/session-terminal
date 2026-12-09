@@ -129,11 +129,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
     }
 
     // The page reports how many chats are finished and waiting: show it on the Dock icon.
+    // A "choose a file" button on the page opens the normal Mac file picker.
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo,
+                 completionHandler: @escaping ([URL]?) -> Void) {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        panel.beginSheetModal(for: window) { result in completionHandler(result == .OK ? panel.urls : nil) }
+    }
+
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let body = message.body as? [String: Any] else { return }
         if message.name == "voice" {
             if let code = body["language"] as? String, !code.isEmpty { voiceLanguage = code }   // chosen on the page
             if (body["cancel"] as? Bool) == true { stopVoice(cancel: true) } else if (body["flush"] as? Bool) == true { flushVoice() } else if (body["toggle"] as? Bool) == true { toggleVoice() }
+            return
+        }
+        if message.name == "theme" {             // the page chose light or dark: the window frame follows
+            window.appearance = NSAppearance(named: (body["light"] as? Bool) == true ? .aqua : .darkAqua)
             return
         }
         if message.name == "design" {
@@ -347,6 +360,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
             injectionTime: .atDocumentStart, forMainFrameOnly: true))
         config.userContentController.add(self, name: "badge")
         config.userContentController.add(self, name: "design")
+        config.userContentController.add(self, name: "theme")
         config.userContentController.add(self, name: "voice")
         webView = WKWebView(frame: .zero, configuration: config)
         let savedZoom = Double(ProcessInfo.processInfo.environment["SESSION_TERMINAL_ZOOM"] ?? "") ?? UserDefaults.standard.double(forKey: "pageZoom")
@@ -409,9 +423,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
         if let url = URL(string: "\(base)/#t=\(token)") { webView.load(URLRequest(url: url)) }
         // For testing: SESSION_TERMINAL_SNAPSHOT=/path.png saves what the page shows after a few seconds.
         if let path = ProcessInfo.processInfo.environment["SESSION_TERMINAL_SNAPSHOT"] {
+            if let js = ProcessInfo.processInfo.environment["SESSION_TERMINAL_TEST_JS"] {      // for testing: run this on the page first
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self.webView.evaluateJavaScript(js, completionHandler: nil) }
+            }
             DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
-                self.webView.evaluateJavaScript("document.documentElement.className + ' | items=' + document.querySelectorAll('.item').length + ' | ' + location.pathname") { value, error in
+                self.webView.evaluateJavaScript("document.documentElement.className + ' | theme=' + (document.documentElement.dataset.theme || 'dark') + ' | items=' + document.querySelectorAll('.item').length + ' | ' + location.pathname") { value, error in
                     print("page:", value ?? "nil", error?.localizedDescription ?? "")
+                    print("window appearance:", self.window.appearance?.name.rawValue ?? "none")
                     print("frames:", self.webView.frame, self.window.contentView?.frame ?? .zero, self.webView.isHidden)
                     fflush(stdout)
                 }
