@@ -1075,8 +1075,14 @@
         </div></div></div>`;
   }
 
+  let listHtml = "";
   function render(force) {
-    if (state.renaming && !force) return;
+    // A rename holds the list still only while its box really has the cursor. Without this check a rename
+    // that lost its box left the whole sidebar stuck: All, the groups and search did nothing.
+    if (state.renaming && !force) {
+      if (document.activeElement?.dataset?.rename === state.renaming) return;
+      state.renaming = null;
+    }
     const list = $("list");
     const f = state.filter.toLowerCase();
     const searching = !!(f || state.searchIds);
@@ -1136,6 +1142,10 @@
       vg ? "No chats in this group yet. Drag a chat onto its button above, or right-click a chat or a tab."
       : view === "pinned" ? "Nothing pinned yet. Use the ☆ on a chat, or right-click a tab and choose Pin tab."
       : mine().length ? "No chats match. Press Enter to search inside them." : `No saved ${TOOL_NAME[state.tool]} chats yet. Start one with New chat.`}</div>`;
+    // Redraw only when something changed. This runs every two seconds: rebuilding hundreds of rows each time
+    // kept the page busy and could swallow a click that landed while the rows were being replaced.
+    if (html === listHtml && list.firstChild) return;
+    listHtml = html;
     const top = list.scrollTop;
     list.innerHTML = html;
     list.scrollTop = top;
@@ -1200,6 +1210,7 @@
       if (!document.querySelector(".menu")) state.meta = data.meta;   // do not swap groups under an open menu
       renderFolders(); render(); renderTabs();
     } catch (e) {
+      listHtml = "";
       $("list").innerHTML = `<div class="empty error">Could not load your chats (${esc(e.message)}). Open Session Terminal from its app or with start.sh so the page gets its key.</div>`;
     }
   }
