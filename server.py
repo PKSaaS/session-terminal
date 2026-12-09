@@ -18,8 +18,10 @@ import os
 import pty
 import re
 import secrets
+import shutil
 import signal
 import struct
+import subprocess
 import sys
 import termios
 import threading
@@ -27,7 +29,7 @@ import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, unquote, urlparse
 
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("SESSION_TERMINAL_PORT", "47321"))
@@ -592,6 +594,452 @@ class Term:
                 "exit_code": self.exit_code}
 
 
+# ------------------------------------------------------------------ designs
+# The design panel shows pages, images and videos from this Mac next to a chat.
+# They are served under their own key. A page shown there runs boxed in (no
+# access to the app's own address), and the key opens files only: it cannot
+# reach a terminal or any other part of the app.
+PREVIEW_KEY = secrets.token_urlsafe(18)
+PREVIEW_TYPES = {
+    ".html": "text/html; charset=utf-8", ".htm": "text/html; charset=utf-8",
+    ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+    ".mjs": "text/javascript; charset=utf-8", ".json": "application/json",
+    ".map": "application/json", ".txt": "text/plain; charset=utf-8",
+    ".md": "text/plain; charset=utf-8", ".csv": "text/csv; charset=utf-8",
+    ".xml": "application/xml", ".vtt": "text/vtt", ".srt": "text/plain; charset=utf-8",
+    ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
+    ".webp": "image/webp", ".avif": "image/avif", ".svg": "image/svg+xml", ".ico": "image/x-icon",
+    ".mp4": "video/mp4", ".m4v": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm",
+    ".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4", ".pdf": "application/pdf",
+    ".woff": "font/woff", ".woff2": "font/woff2", ".ttf": "font/ttf", ".otf": "font/otf",
+}
+SHOWABLE = {".html": "page", ".htm": "page", ".pdf": "pdf", ".png": "image", ".jpg": "image",
+            ".jpeg": "image", ".gif": "image", ".webp": "image", ".avif": "image", ".svg": "image",
+            ".mp4": "video", ".m4v": "video", ".mov": "video", ".webm": "video"}
+PREVIEW_ROOTS = tuple(os.path.realpath(r) for r in (str(HOME), "/tmp", "/private/tmp", "/var/folders"))
+SHOW_EXT = r"(?:html?|pdf|png|jpe?g|gif|webp|avif|svg|mp4|m4v|mov|webm)"
+ABS_PATH_RE = re.compile(r"((?:~|/(?:Users|tmp|private|var))/[^\"'\\\n<>|*?`]*?\." + SHOW_EXT + r")(?![\w.])", re.I)
+REL_PATH_RE = re.compile(r"(?<![\w/.~-])((?:\.{1,2}/)?[\w@%+=,.\-]+(?:/[\w@%+=,.\- ]+)*\." + SHOW_EXT + r")(?![\w.])", re.I)
+URL_RE = re.compile(
+    r"https?://(?:(?:localhost|127\.0\.0\.1|0\.0\.0\.0)(?::\d+)?"
+    r"|[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:netlify\.app|vercel\.app|pages\.dev|github\.io)"
+    r"|(?:www\.)?figma\.com/(?:design|file|proto|board|slides))"
+    r"(?:/[^\s\"'\\<>)\]`]*)?", re.I)
+ARTIFACT_TAIL = 4 * 1024 * 1024
+ARTIFACT_CACHE = {}
+
+
+def preview_path(raw):
+    """The real path of a file the design panel may show, or None."""
+    if not raw:
+        return None
+    path = os.path.realpath(os.path.expanduser(raw))
+    if os.path.isdir(path):
+        path = os.path.join(path, "index.html")
+    if os.path.splitext(path)[1].lower() not in PREVIEW_TYPES or not os.path.isfile(path):
+        return None
+    root = next((r for r in PREVIEW_ROOTS if path == r or path.startswith(r + os.sep)), None)
+    if not root:
+        return None
+    parts = path[len(root):].split(os.sep)
+    for i, part in enumerate(parts):          # nothing from hidden folders (keys, settings, chat logs)
+        if part.startswith(".") and not (part == ".claude" and parts[i + 1:i + 2] == ["worktrees"]):
+            return None
+    return path
+
+
+def preview_url(path):
+    return f"/preview/{PREVIEW_KEY}{quote(path)}"
+
+
+def preview_stamp(path):
+    """Changes when the file, or for a page anything next to it, changes."""
+    try:
+        newest = os.stat(path).st_mtime
+    except OSError:
+        return 0
+    if SHOWABLE.get(os.path.splitext(path)[1].lower()) != "page":
+        return newest
+    seen = 0
+    for base, dirs, files in os.walk(os.path.dirname(path)):
+        dirs[:] = [d for d in dirs if not d.startswith(".") and d != "node_modules"][:20]
+        if base.count(os.sep) - path.count(os.sep) >= 2:
+            dirs[:] = []
+        for name in files:
+            seen += 1
+            if seen > 600:
+                return newest
+            if os.path.splitext(name)[1].lower() in PREVIEW_TYPES:
+                try:
+                    newest = max(newest, os.stat(os.path.join(base, name)).st_mtime)
+                except OSError:
+                    pass
+    return newest
+
+
+def session_file(sid):
+    with INDEX_LOCK:
+        for item in INDEX.values():
+            if item.get("id") == sid:
+                return item.get("file"), item.get("cwd") or str(HOME)
+    return None, None
+
+
+def _texts(obj, made, said):
+    """Pull what a chat wrote to disk, and what it said or ran, out of one line."""
+    if isinstance(obj, dict):
+        if obj.get("type") == "tool_use":
+            args = obj.get("input") or {}
+            if obj.get("name") in ("Write", "Edit", "MultiEdit") and isinstance(args.get("file_path"), str):
+                made.append(args["file_path"])
+            elif isinstance(args.get("command"), str):
+                said.append(args["command"])
+            return
+        if obj.get("type") in ("tool_result", "thinking"):
+            return                       # files it only read, and its private notes
+        for key in ("text", "command", "arguments", "input", "output_text"):
+            if isinstance(obj.get(key), str):
+                said.append(obj[key])
+        for key in ("message", "content", "payload", "action"):
+            if isinstance(obj.get(key), (dict, list)):
+                _texts(obj[key], made, said)
+    elif isinstance(obj, list):
+        for item in obj:
+            _texts(item, made, said)
+
+
+def chat_artifacts(sid):
+    """Pages, images, videos and local or preview sites a chat made, newest last."""
+    path, cwd = session_file(sid)
+    if not path:
+        return []
+    try:
+        st = os.stat(path)
+    except OSError:
+        return []
+    cached = ARTIFACT_CACHE.get(sid)
+    if cached and cached[0] == (st.st_mtime, st.st_size):
+        return cached[1]
+    with open(path, "rb") as fh:
+        fh.seek(max(0, st.st_size - ARTIFACT_TAIL))
+        lines = fh.read().split(b"\n")
+    if st.st_size > ARTIFACT_TAIL:
+        lines = lines[1:]
+    found = {}
+
+    temp = tuple(r + os.sep for r in PREVIEW_ROOTS[1:])
+
+    def add_file(raw, written=False):
+        raw = raw.strip().rstrip(".,;:")
+        full = raw if raw.startswith(("/", "~")) else os.path.join(cwd, raw)
+        real = preview_path(full)
+        kind = real and SHOWABLE.get(os.path.splitext(real)[1].lower())
+        if kind:
+            # a check screenshot in a temp folder is listed, but the panel does not jump to it
+            quiet = not written and real.startswith(temp) and found.get(real, {}).get("quiet", True)
+            found.pop(real, None)
+            found[real] = {"kind": kind, "value": real, "name": os.path.basename(real), "quiet": quiet}
+
+    for raw in lines:
+        if not raw.strip():
+            continue
+        try:
+            obj = json.loads(raw)
+        except ValueError:
+            continue
+        if obj.get("type") == "user" and not obj.get("toolUseResult") and isinstance((obj.get("message") or {}).get("content"), str):
+            continue                     # what the person typed is not something the chat made
+        made, said = [], []
+        _texts(obj, made, said)
+        for item in made:
+            add_file(item, True)
+        for text in said:
+            if len(text) > 200000:
+                continue
+            for m in ABS_PATH_RE.finditer(text):
+                add_file(m.group(1))
+            for m in REL_PATH_RE.finditer(text):
+                add_file(m.group(1))
+            for m in re.finditer(r"\*\*\* (?:Add|Update) File: ([^\n]+)", text):
+                add_file(m.group(1))
+            for m in URL_RE.finditer(text):
+                url = m.group(0).rstrip(".,;:").replace("//0.0.0.0", "//localhost")
+                if f":{PORT}" in url.split("/")[2]:
+                    continue
+                found.pop(url, None)
+                host = url.split("/")[2]
+                found[url] = {"kind": "figma" if "figma.com" in host else "site", "value": url,
+                              "name": url.split("//", 1)[1].rstrip("/")[:60]}
+    out = list(found.values())[-40:]
+    ARTIFACT_CACHE[sid] = ((st.st_mtime, st.st_size), out)
+    return out
+
+
+KEEP_SCROLL = (b"\n<script>(function(){try{var m=/st-y:(\\d+)/.exec(window.name||''),y=m?+m[1]:0;"
+               b"if(y){var go=function(){scrollTo(0,y)};addEventListener('DOMContentLoaded',go);addEventListener('load',go)}"
+               b"addEventListener('scroll',function(){window.name='st-y:'+Math.round(scrollY)},{passive:true})}catch(e){}})()</script>\n")
+
+
+# ------------------------------------------------------------------ skills from GitHub
+# Browse the skills that people publish on GitHub, read one, and install it into
+# ~/.claude/skills. It uses the GitHub sign-in of the `gh` tool on this Mac and only
+# ever reads from GitHub. Nothing is installed without the page asking for it.
+GH_SOURCES = STATE / "skill-sources.json"          # people and repositories you added yourself
+GH_MARK = ".session-terminal-source.json"          # put in a skill folder this app installed
+GH_CACHE = {}
+GH_LOCK = threading.Lock()
+GH_NAME = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$")
+GH_REPO = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$")
+SKILL_DIR_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+# copies of other people's projects kept inside a repository are not that person's skills
+GH_VENDORED = re.compile(r"(^|/)(\.repos|\.dependencies|node_modules|vendor|vendored|third_party|external|\.git|dist|build)/")
+GH_SCRIPT = re.compile(r"\.(sh|bash|zsh|py|js|mjs|cjs|ts|rb|pl|php|command|applescript|scpt|exe|bin)$", re.I)
+GH_MAX_FILES, GH_MAX_BYTES = 200, 5 * 1024 * 1024
+
+
+class GhError(Exception):
+    pass
+
+
+def gh_bin():
+    for d in os.environ.get("PATH", "").split(":") + ["/opt/homebrew/bin", "/usr/local/bin", str(HOME / ".local/bin")]:
+        p = os.path.join(d, "gh")
+        if d and os.access(p, os.X_OK):
+            return p
+    return None
+
+
+def gh(path, params=None, raw=False, ttl=600):
+    """One read from GitHub's API through `gh`. Answers are kept for a while: searches are limited."""
+    exe = gh_bin()
+    if not exe:
+        raise GhError("no-gh")
+    args = [exe, "api", "-X", "GET", path]
+    if raw:
+        args += ["-H", "Accept: application/vnd.github.raw"]
+    for k, v in (params or {}).items():
+        args += ["-f", f"{k}={v}"]
+    key = "\0".join(args[1:])
+    with GH_LOCK:
+        hit = GH_CACHE.get(key)
+        if hit and time.time() - hit[0] < ttl:
+            return hit[1]
+    env = dict(os.environ, GH_PROMPT_DISABLED="1", NO_COLOR="1", GH_NO_UPDATE_NOTIFIER="1")
+    try:
+        res = subprocess.run(args, capture_output=True, timeout=30, env=env)
+    except (OSError, subprocess.TimeoutExpired):
+        raise GhError("GitHub did not answer in time.")
+    if res.returncode != 0:
+        err = res.stderr.decode("utf-8", "replace")
+        if "auth login" in err or "authentication" in err.lower() or "HTTP 401" in err:
+            raise GhError("no-login")
+        if "rate limit" in err.lower() or "HTTP 403" in err or "HTTP 429" in err:
+            raise GhError("GitHub asks to slow down. Try again in a minute.")
+        if "HTTP 404" in err:
+            raise GhError("Not found on GitHub.")
+        if "HTTP 422" in err:
+            raise GhError("GitHub cannot search that account or repository.")
+        raise GhError("GitHub could not be reached.")
+    out = res.stdout if raw else json.loads(res.stdout or b"null")
+    with GH_LOCK:
+        if len(GH_CACHE) > 400:
+            GH_CACHE.clear()
+        GH_CACHE[key] = (time.time(), out)
+    return out
+
+
+def gh_extra():
+    try:
+        data = json.loads(GH_SOURCES.read_text())
+        return [x for x in data if isinstance(x, str) and (GH_NAME.match(x) or GH_REPO.match(x))][:100]
+    except (OSError, ValueError):
+        return []
+
+
+def gh_sources():
+    """Who to look at: the people you follow, the repositories you starred, and what you added."""
+    me = gh("user", ttl=3600)
+    out, seen = [], set()
+
+    def add(name, kind, title="", avatar=""):
+        if name.lower() in seen:
+            return
+        seen.add(name.lower())
+        out.append({"id": name, "kind": kind, "title": title, "avatar": avatar})
+
+    for name in gh_extra():
+        add(name, "added-repo" if "/" in name else "added")
+    for u in gh("user/following", {"per_page": 100}):
+        add(u["login"], "following", avatar=u.get("avatar_url", ""))
+    for r in gh("user/starred", {"per_page": 100}):
+        add(r["full_name"], "starred", title=r.get("description") or "")
+    add(me["login"], "you", avatar=me.get("avatar_url", ""))
+    return {"ok": True, "login": me["login"], "sources": out}
+
+
+def gh_discover(words):
+    """Repositories anywhere on GitHub that publish skills, the most starred first."""
+    words = re.sub(r"[^\w .+#-]", " ", words or "")[:80].strip()
+    q = f"{words} skills in:name,description,topics" if words else "topic:claude-skills"
+    data = gh("search/repositories", {"q": q + " fork:false", "sort": "stars", "order": "desc", "per_page": 30}, ttl=1800)
+    return {"ok": True, "repos": [{"id": r["full_name"], "title": r.get("description") or "", "stars": r.get("stargazers_count", 0),
+                                   "avatar": (r.get("owner") or {}).get("avatar_url", "")} for r in data.get("items", [])]}
+
+
+def gh_skills(source):
+    """The skills one person or one repository publishes."""
+    if GH_REPO.match(source):
+        scope = f"repo:{source}"
+    elif GH_NAME.match(source):
+        scope = f"user:{source}"
+    else:
+        raise GhError("That is not a GitHub name.")
+    data = gh("search/code", {"q": f"filename:SKILL.md {scope}", "per_page": 100})
+    found, hidden = {}, 0
+    for it in data.get("items", []):
+        path, repo = it["path"], it["repository"]["full_name"]
+        if os.path.basename(path) != "SKILL.md" or "/" not in path:
+            continue
+        if GH_VENDORED.search(path) or it["repository"].get("fork"):
+            hidden += 1
+            continue
+        folder = os.path.dirname(path)
+        name = os.path.basename(folder)
+        if not SKILL_DIR_NAME.match(name):
+            continue
+        # the same skill is often kept twice (.claude/skills and .agents/skills): show it once
+        key = (repo, name)
+        if key not in found or len(folder) < len(found[key]["path"]):
+            found[key] = {"repo": repo, "path": folder, "name": name}
+    items = sorted(found.values(), key=lambda x: (x["repo"].lower(), x["name"].lower()))
+    mine = installed_skills()
+    for it in items:
+        it["installed"] = mine.get(it["name"])
+    return {"ok": True, "skills": items, "hidden": hidden, "more": data.get("total_count", 0) > 100}
+
+
+def installed_skills():
+    """name -> 'here' (installed by this app, from that place), or 'other' (a skill you already had)."""
+    out = {}
+    root = HOME / ".claude" / "skills"
+    try:
+        entries = list(root.iterdir())
+    except OSError:
+        return out
+    for d in entries:
+        if not d.is_dir():
+            continue
+        try:
+            mark = json.loads((d / GH_MARK).read_text())
+            out[d.name] = {"by": "app", "repo": mark.get("repo"), "path": mark.get("path")}
+        except (OSError, ValueError):
+            out[d.name] = {"by": "other"}
+    return out
+
+
+def gh_skill_files(repo, folder):
+    if not GH_REPO.match(repo) or ".." in folder.split("/") or folder.startswith("/") or not folder:
+        raise GhError("That is not a skill folder.")
+    tree = gh(f"repos/{repo}/git/trees/HEAD", {"recursive": "1"}, ttl=120)
+    files, links = [], 0
+    for node in tree.get("tree", []):
+        p = node.get("path", "")
+        if not p.startswith(folder + "/") or node.get("type") != "blob":
+            continue
+        if node.get("mode") == "120000":            # a link could point anywhere: never copied
+            links += 1
+            continue
+        rel = p[len(folder) + 1:]
+        if ".." in rel.split("/") or rel.startswith("/") or "\\" in rel or "\0" in rel:
+            continue
+        files.append({"path": rel, "size": node.get("size", 0), "sha": node.get("sha"),
+                      "script": bool(GH_SCRIPT.search(rel)) or node.get("mode") == "100755"})
+    if not any(f["path"] == "SKILL.md" for f in files):
+        raise GhError("There is no skill in that folder.")
+    return files, tree.get("sha", ""), links
+
+
+def gh_skill_show(repo, folder):
+    files, sha, links = gh_skill_files(repo, folder)
+    text = gh(f"repos/{repo}/contents/{quote(folder)}/SKILL.md", raw=True, ttl=120).decode("utf-8", "replace")
+    name = os.path.basename(folder)
+    total = sum(f["size"] for f in files)
+    return {"ok": True, "repo": repo, "path": folder, "name": name, "text": text[:200000],
+            "files": [{k: f[k] for k in ("path", "size", "script")} for f in files[:GH_MAX_FILES]],
+            "scripts": [f["path"] for f in files if f["script"]], "links": links,
+            "too_big": len(files) > GH_MAX_FILES or total > GH_MAX_BYTES, "bytes": total,
+            "installed": installed_skills().get(name), "url": f"https://github.com/{repo}/tree/HEAD/{quote(folder)}"}
+
+
+def gh_skill_install(repo, folder):
+    files, sha, _ = gh_skill_files(repo, folder)
+    name = os.path.basename(folder)
+    if not SKILL_DIR_NAME.match(name):
+        raise GhError("That skill has a name this app cannot install.")
+    if len(files) > GH_MAX_FILES or sum(f["size"] for f in files) > GH_MAX_BYTES:
+        raise GhError("That skill is too big to install from here.")
+    root = HOME / ".claude" / "skills"
+    dest = root / name
+    have = installed_skills().get(name)
+    if have and have.get("by") != "app":
+        raise GhError(f"You already have a skill called {name}. It was not touched.")
+    root.mkdir(parents=True, exist_ok=True)
+    tmp = root / f".{name}.installing-{secrets.token_hex(4)}"
+    try:
+        for f in files:
+            data = gh(f"repos/{repo}/git/blobs/{f['sha']}", raw=True, ttl=0)
+            out = (tmp / f["path"]).resolve()
+            if tmp.resolve() not in out.parents:
+                raise GhError("That skill has a file path this app will not write.")
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_bytes(data)                   # plain files, never marked as programs
+        (tmp / GH_MARK).write_text(json.dumps({"repo": repo, "path": folder, "tree": sha, "installed": int(time.time())}))
+        if dest.exists():
+            shutil.rmtree(dest)
+        tmp.rename(dest)
+    finally:
+        if tmp.exists():
+            shutil.rmtree(tmp, ignore_errors=True)
+    return {"ok": True, "name": name, "files": len(files)}
+
+
+def gh_skill_remove(name):
+    dest = HOME / ".claude" / "skills" / name
+    if not SKILL_DIR_NAME.match(name) or installed_skills().get(name, {}).get("by") != "app":
+        raise GhError("Only skills installed from here can be removed here.")
+    shutil.rmtree(dest)
+    return {"ok": True}
+
+
+def gh_source_change(name, add):
+    name = (name or "").strip().strip("/")
+    name = re.sub(r"^(https?://)?(www\.)?github\.com/", "", name, flags=re.I).lstrip("@")
+    name = "/".join(name.split("/")[:2])
+    if not (GH_NAME.match(name) or GH_REPO.match(name)):
+        raise GhError("Type a GitHub name, like octocat, or a repository, like octocat/hello.")
+    have = [x for x in gh_extra() if x.lower() != name.lower()]
+    if add:
+        gh(f"repos/{name}" if "/" in name else f"users/{name}", ttl=3600)      # it must exist
+        have.insert(0, name)
+    STATE.mkdir(exist_ok=True)
+    GH_SOURCES.write_text(json.dumps(have))
+    return {"ok": True, "id": name}
+
+
+def gh_answer(work):
+    try:
+        return 200, work()
+    except GhError as exc:
+        code = str(exc)
+        if code == "no-gh":
+            return 200, {"ok": False, "need": "gh", "error": "This needs GitHub's command line tool (gh) on this Mac."}
+        if code == "no-login":
+            return 200, {"ok": False, "need": "login", "error": "Sign in to GitHub first: run  gh auth login  in a terminal."}
+        return 200, {"ok": False, "error": code}
+    except (OSError, ValueError, KeyError, TypeError):
+        return 200, {"ok": False, "error": "Something went wrong while reading from GitHub."}
+
+
 def own_code():
     try:
         return hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
@@ -752,6 +1200,8 @@ class Handler(BaseHTTPRequestHandler):
             if "/" in name or ext not in types or not path.is_file():
                 return self.reply(404, {"error": "not found"})
             return self.reply(200, path.read_bytes(), types[ext] + "; charset=utf-8")
+        if url.path.startswith("/preview/"):
+            return self.preview(url.path, query)
         if not self.authed(query):
             return self.reply(403, {"error": "forbidden"})
         if url.path == "/ws":
@@ -760,6 +1210,14 @@ class Handler(BaseHTTPRequestHandler):
             meta = load_meta()
             return self.reply(200, {"sessions": scan_sessions(), "meta": meta,
                                     "home": str(HOME), "stale": own_code() != STARTED_WITH})
+        if url.path == "/api/gh/sources":
+            return self.reply(*gh_answer(gh_sources))
+        if url.path == "/api/gh/discover":
+            return self.reply(*gh_answer(lambda: gh_discover(query.get("q", [""])[0])))
+        if url.path == "/api/gh/skills":
+            return self.reply(*gh_answer(lambda: gh_skills(query.get("source", [""])[0])))
+        if url.path == "/api/gh/skill":
+            return self.reply(*gh_answer(lambda: gh_skill_show(query.get("repo", [""])[0], query.get("path", [""])[0])))
         if url.path == "/api/skills":
             return self.reply(200, {"skills": list_skills(os.path.expanduser(query.get("cwd", [""])[0]))})
         if url.path == "/api/search":
@@ -769,7 +1227,77 @@ class Handler(BaseHTTPRequestHandler):
             with TERMS_LOCK:
                 terms = [t.info() for t in TERMS.values()]
             return self.reply(200, {"terms": terms})
+        if url.path == "/api/artifacts":
+            sid = query.get("session", [""])[0]
+            items = chat_artifacts(sid) if UUID_RE.match(sid) else []
+            return self.reply(200, {"items": items})
+        if url.path == "/api/preview":
+            raw = query.get("path", [""])[0]
+            cwd = query.get("cwd", [""])[0]
+            if raw and cwd and not raw.startswith(("/", "~")):
+                raw = os.path.join(os.path.expanduser(cwd), raw)
+            path = preview_path(raw)
+            if not path:
+                return self.reply(200, {"ok": False})
+            return self.reply(200, {"ok": True, "path": path, "url": preview_url(path),
+                                    "kind": SHOWABLE.get(os.path.splitext(path)[1].lower(), "page"),
+                                    "stamp": preview_stamp(path)})
         return self.reply(404, {"error": "not found"})
+
+    def preview(self, raw_path, query):
+        """A file for the design panel. Needs the preview key, never the app's own."""
+        rest = raw_path[len("/preview/"):]
+        key, _, tail = rest.partition("/")
+        path = preview_path("/" + unquote(tail)) if secrets.compare_digest(key, PREVIEW_KEY) else None
+        if not path:
+            return self.reply(404, {"error": "not found"})
+        ctype = PREVIEW_TYPES[os.path.splitext(path)[1].lower()]
+        size = os.path.getsize(path)
+        boxed = ctype.startswith(("text/html", "image/svg"))
+        headers = [("Content-Type", ctype), ("Cache-Control", "no-store"), ("Accept-Ranges", "bytes"),
+                   ("Access-Control-Allow-Origin", "*"), ("Referrer-Policy", "no-referrer"),
+                   ("X-Content-Type-Options", "nosniff")]
+        if boxed:
+            headers.append(("Content-Security-Policy",
+                            "sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads"))
+        rng = re.match(r"bytes=(\d*)-(\d*)$", self.headers.get("Range") or "")
+        start, end, status = 0, size - 1, 200
+        if rng and (rng.group(1) or rng.group(2)) and size:
+            if rng.group(1):
+                start = int(rng.group(1))
+                end = min(int(rng.group(2)), size - 1) if rng.group(2) else size - 1
+            else:
+                start = max(0, size - int(rng.group(2)))
+            if start > end or start >= size:
+                self.send_response(416)
+                self.send_header("Content-Range", f"bytes */{size}")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            status = 206
+            headers.append(("Content-Range", f"bytes {start}-{end}/{size}"))
+        extra = b""
+        if status == 200 and ctype.startswith("text/html") and "panel" in query:
+            extra = KEEP_SCROLL      # the page keeps its scroll position when it refreshes
+        self.send_response(status)
+        for name, value in headers:
+            self.send_header(name, value)
+        self.send_header("Content-Length", str(end - start + 1 + len(extra)))
+        self.end_headers()
+        try:
+            with open(path, "rb") as fh:
+                fh.seek(start)
+                left = end - start + 1
+                while left > 0:
+                    chunk = fh.read(min(256 * 1024, left))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    left -= len(chunk)
+            if extra:
+                self.wfile.write(extra)
+        except (ConnectionError, OSError):
+            self.close_connection = True
 
     def do_POST(self):
         url = urlparse(self.path)
@@ -779,16 +1307,25 @@ class Handler(BaseHTTPRequestHandler):
             body = self.body()
         except ValueError:
             return self.reply(400, {"error": "bad json"})
+        if url.path == "/api/gh/install":
+            return self.reply(*gh_answer(lambda: gh_skill_install(str(body.get("repo", "")), str(body.get("path", "")))))
+        if url.path == "/api/gh/remove":
+            return self.reply(*gh_answer(lambda: gh_skill_remove(str(body.get("name", "")))))
+        if url.path == "/api/gh/source":
+            return self.reply(*gh_answer(lambda: gh_source_change(str(body.get("id", "")), bool(body.get("add")))))
         if url.path == "/api/terms":
             try:
                 return self.reply(200, create_term(body).info())
             except (ValueError, OSError) as exc:
                 return self.reply(400, {"error": str(exc)})
-        m = re.match(r"^/api/terms/([0-9a-f]{12})/seen$", url.path)
+        m = re.match(r"^/api/terms/([0-9a-f]{12})/(seen|unseen)$", url.path)
         if m:
             term = TERMS.get(m.group(1))
             if term:
-                term.seen()
+                if m.group(2) == "seen":
+                    term.seen()
+                else:
+                    term.attention = True      # you put the hand back up yourself, to come back to it
             return self.reply(200, {"ok": True})
         if url.path == "/api/agents":
             with META_LOCK:

@@ -3,7 +3,7 @@
 # Needs only the Xcode Command Line Tools (xcode-select --install).
 set -euo pipefail
 cd "${0:A:h}"
-VERSION="${VERSION:-0.3.0}"
+VERSION="${VERSION:-0.4.0}"
 APP="dist/Session Terminal.app"
 rm -rf build dist && mkdir -p build "$APP/Contents/MacOS" "$APP/Contents/Resources/app"
 
@@ -32,10 +32,22 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSHumanReadableCopyright</key><string>MIT License</string>
+  <key>NSMicrophoneUsageDescription</key><string>Session Terminal listens only while the microphone button is on, to type what you say into your chat.</string>
+  <key>NSSpeechRecognitionUsageDescription</key><string>Session Terminal turns what you say into text for your chat.</string>
   <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 </dict></plist>
 PLIST
 
-codesign --force --deep --sign - "$APP"
+# With a local signing keychain, macOS sees every build as the same app and remembers
+# permissions such as the microphone. Without one the app is signed ad hoc: it works,
+# but macOS asks for those permissions again after each new build.
+KC="$HOME/.session-terminal/signing.keychain-db"
+if [ -f "$KC" ] && [ -f "$HOME/.session-terminal/signing.pass" ]; then
+  security unlock-keychain -p "$(cat "$HOME/.session-terminal/signing.pass")" "$KC"
+  codesign --force --deep --keychain "$KC" --sign "Session Terminal" "$APP" 2>/dev/null \
+    || { echo "Local signing not available, signing ad hoc"; codesign --force --deep --sign - "$APP"; }
+else
+  codesign --force --deep --sign - "$APP"
+fi
 ditto -c -k --keepParent "$APP" "dist/Session-Terminal-$VERSION-macOS.zip"
 echo "Built $APP and dist/Session-Terminal-$VERSION-macOS.zip"

@@ -5,7 +5,9 @@
 // the app and its terminals running; clicking the Dock icon brings it back.
 // Quitting asks first if sessions are still running, then stops the server.
 
+import AVFoundation
 import Cocoa
+import Speech
 import WebKit
 
 let port = ProcessInfo.processInfo.environment["SESSION_TERMINAL_PORT"] ?? "47321"
@@ -16,6 +18,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
     var window: NSWindow!
     var webView: WKWebView!
     var startedServer = false
+    var designButton: NSButton!
+    // Voice: the Mac's own speech recognition turns what you say into text for the chat in front.
+    let audio = AVAudioEngine()
+    var speechRequest: SFSpeechAudioBufferRecognitionRequest?
+    var speechTask: SFSpeechRecognitionTask?
+    var voiceDone = ""
+    var voiceLive = ""
+    var voiceRound = 0
+    var voiceRestarts: [Date] = []
+    var voiceRecognizer: SFSpeechRecognizer?
+    var listening = false
+    var voicePending = false
+    var voiceLanguage: String {
+        get { UserDefaults.standard.string(forKey: "voiceLanguage") ?? "en-US" }
+        set { UserDefaults.standard.set(newValue, forKey: "voiceLanguage") }
+    }
 
     func applicationDidFinishLaunching(_ note: Notification) {
         buildMenu()
@@ -112,10 +130,210 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
 
     // The page reports how many chats are finished and waiting: show it on the Dock icon.
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.name == "badge", let body = message.body as? [String: Any] else { return }
+        guard let body = message.body as? [String: Any] else { return }
+        if message.name == "voice" {
+            if let code = body["language"] as? String, !code.isEmpty { voiceLanguage = code }   // chosen on the page
+            if (body["cancel"] as? Bool) == true { stopVoice(cancel: true) } else if (body["flush"] as? Bool) == true { flushVoice() } else if (body["toggle"] as? Bool) == true { toggleVoice() }
+            return
+        }
+        if message.name == "design" {
+            let open = body["open"] as? Bool ?? false
+            designButton.state = open ? .on : .off
+            // an orange dot when the chat in front has something to show
+            designButton.title = (body["has"] as? Bool) == true ? "Design ●" : "Design"
+            return
+        }
+        guard message.name == "badge" else { return }
         let count = body["count"] as? Int ?? 0
         NSApp.dockTile.badgeLabel = count > 0 ? "\(count)" : nil
         if (body["more"] as? Bool) == true && !NSApp.isActive { NSApp.requestUserAttention(.informationalRequest) }
+    }
+
+    @objc func toggleDesign() {
+        webView.evaluateJavaScript("window.stToggleDesign && window.stToggleDesign()", completionHandler: nil)
+    }
+
+    // MARK: voice
+
+    func voiceJS(_ state: String, _ text: String) {
+        guard let data = try? JSONSerialization.data(withJSONObject: ["state": state, "text": text]),
+              let json = String(data: data, encoding: .utf8) else { return }
+        webView.evaluateJavaScript("window.stVoice && window.stVoice(\(json))", completionHandler: nil)
+    }
+
+    @objc func toggleVoice() {
+        if listening { stopVoice(cancel: false); return }
+        if voicePending { return }                       // still finishing the last one
+        SFSpeechRecognizer.requestAuthorization { status in
+            DispatchQueue.main.async {
+                guard status == .authorized else {
+                    self.voiceJS("error", "Speech recognition is switched off for Session Terminal. Turn it on in System Settings, Privacy & Security, Speech Recognition.")
+                    return
+                }
+                AVCaptureDevice.requestAccess(for: .audio) { ok in
+                    DispatchQueue.main.async {
+                        guard ok else {
+                            self.voiceJS("error", "The microphone is switched off for Session Terminal. Turn it on in System Settings, Privacy & Security, Microphone.")
+                            return
+                        }
+                        self.beginVoice()
+                    }
+                }
+            }
+        }
+    }
+
+    // What was said so far: the stretches that are finished, plus the one being spoken.
+    var voiceFull: String { [voiceDone, voiceLive].filter { !$0.isEmpty }.joined(separator: " ") }
+
+    // Notes for finding problems. Lengths only, never the words themselves.
+    func vlog(_ line: String) {
+        let url = stateDir.appendingPathComponent("voice.log")
+        let text = "\(ISO8601DateFormatter().string(from: Date())) \(line)\n"
+        if let handle = try? FileHandle(forWritingTo: url) {
+            handle.seekToEndOfFile(); handle.write(text.data(using: .utf8)!); handle.closeFile()
+        } else {
+            try? text.write(to: url, atomically: true, encoding: .utf8)
+        }
+    }
+
+    func beginVoice() {
+        guard !listening else { return }
+        guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: voiceLanguage)), recognizer.isAvailable else {
+            voiceJS("error", "Speech recognition is not available for this language right now.")
+            return
+        }
+        let input = audio.inputNode
+        let format = input.outputFormat(forBus: 0)
+        guard format.sampleRate > 0, format.channelCount > 0 else {
+            voiceJS("error", "No microphone found.")
+            return
+        }
+        input.removeTap(onBus: 0)
+        input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
+            self?.speechRequest?.append(buffer)
+        }
+        audio.prepare()
+        do { try audio.start() } catch {
+            input.removeTap(onBus: 0)
+            voiceJS("error", "Could not start the microphone.")
+            return
+        }
+        voiceDone = ""
+        voiceLive = ""
+        voiceRestarts = []
+        voiceRecognizer = recognizer
+        listening = true
+        voicePending = true
+        vlog("start \(voiceLanguage) onDevice=\(recognizer.supportsOnDeviceRecognition)")
+        voiceJS("listening", "")
+        startStretch()
+    }
+
+    // One stretch of speech. The recognizer ends a stretch when you pause; the next
+    // one starts by itself, so you can stop to think and carry on talking.
+    func startStretch() {
+        guard let recognizer = voiceRecognizer else { return }
+        let request = SFSpeechAudioBufferRecognitionRequest()
+        request.shouldReportPartialResults = true
+        if recognizer.supportsOnDeviceRecognition { request.requiresOnDeviceRecognition = true }   // stays on this Mac
+        if #available(macOS 13.0, *) { request.addsPunctuation = true }
+        voiceRound += 1
+        let round = voiceRound
+        speechRequest = request
+        speechTask = recognizer.recognitionTask(with: request) { result, error in
+            DispatchQueue.main.async {
+                guard round == self.voiceRound, self.voicePending else { return }
+                if let result = result {
+                    self.takeVoice(result.bestTranscription.formattedString)
+                    if result.isFinal { self.vlog("final"); self.stretchEnded() }
+                } else if let error = error {
+                    self.vlog("error \((error as NSError).domain) \((error as NSError).code)")
+                    self.stretchEnded()
+                }
+            }
+        }
+    }
+
+    func takeVoice(_ raw: String) {
+        let new = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !new.isEmpty else { return }                 // the last result is sometimes empty: keep what we have
+        let old = voiceLive
+        if !old.isEmpty {
+            // After a pause the recognizer starts its text again from nothing. Keep the earlier part.
+            let first = { (s: String) in s.lowercased().split(separator: " ").first.map(String.init) ?? "" }
+            let restarted = old.count >= 8 ? new.count * 2 < old.count
+                : (first(new) != first(old) && new.split(separator: " ").count <= 1)
+            if restarted { voiceDone = voiceFull }
+        }
+        voiceLive = new
+        if listening { voiceJS("listening", voiceFull) }
+    }
+
+    // You paused: hand over what was said so far so it is typed into the chat, and keep listening.
+    func flushVoice() {
+        guard listening else { return }
+        let text = voiceFull
+        guard !text.isEmpty else { return }
+        voiceDone = ""
+        voiceLive = ""
+        vlog("chunk chars=\(text.count)")
+        speechRequest?.endAudio()
+        speechTask?.cancel()
+        startStretch()                                    // new round: late results of the old one are ignored
+        voiceJS("chunk", text)
+    }
+
+    func stretchEnded() {
+        voiceDone = voiceFull
+        voiceLive = ""
+        guard listening else { finishVoice(); return }
+        let now = Date()
+        voiceRestarts = voiceRestarts.filter { now.timeIntervalSince($0) < 3 } + [now]
+        if voiceRestarts.count > 6 {                      // it keeps failing straight away
+            vlog("gave up")
+            let had = !voiceDone.isEmpty
+            stopVoice(cancel: false)
+            if !had { voiceJS("error", "Speech recognition stopped by itself. Try again, or right-click the microphone and check the language.") }
+            return
+        }
+        startStretch()
+    }
+
+    func stopVoice(cancel: Bool) {
+        guard listening else { return }
+        listening = false
+        audio.stop()
+        audio.inputNode.removeTap(onBus: 0)
+        speechRequest?.endAudio()
+        if cancel {
+            voiceDone = ""
+            voiceLive = ""
+            speechTask?.cancel()
+            finishVoice()
+            return
+        }
+        voiceJS("finishing", voiceFull)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { self.finishVoice() }   // if the last words never arrive
+    }
+
+    func finishVoice() {
+        guard voicePending else { return }
+        voicePending = false
+        voiceRound += 1                                   // late results are ignored from here
+        if listening {
+            listening = false
+            audio.stop()
+            audio.inputNode.removeTap(onBus: 0)
+        }
+        let text = voiceFull
+        vlog("done chars=\(text.count)")
+        speechTask = nil
+        speechRequest = nil
+        voiceRecognizer = nil
+        voiceDone = ""
+        voiceLive = ""
+        voiceJS("done", text)
     }
 
     // MARK: window
@@ -128,7 +346,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
             source: "document.documentElement.classList.add('native')",
             injectionTime: .atDocumentStart, forMainFrameOnly: true))
         config.userContentController.add(self, name: "badge")
+        config.userContentController.add(self, name: "design")
+        config.userContentController.add(self, name: "voice")
         webView = WKWebView(frame: .zero, configuration: config)
+        let savedZoom = Double(ProcessInfo.processInfo.environment["SESSION_TERMINAL_ZOOM"] ?? "") ?? UserDefaults.standard.double(forKey: "pageZoom")
+        if savedZoom >= 0.7 && savedZoom <= 2.0 { webView.pageZoom = CGFloat(savedZoom) }
         webView.uiDelegate = self
         webView.navigationDelegate = self
         webView.setValue(false, forKey: "drawsBackground")
@@ -140,6 +362,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.appearance = NSAppearance(named: .darkAqua)
+
+        // "Design" sits in the title bar, top right: it shows or hides the design next to the chat.
+        designButton = NSButton(title: "Design", target: self, action: #selector(toggleDesign))
+        designButton.setButtonType(.pushOnPushOff)
+        designButton.bezelStyle = .recessed
+        designButton.controlSize = .small
+        designButton.image = NSImage(systemSymbolName: "sidebar.right", accessibilityDescription: nil)
+        designButton.imagePosition = .imageLeading
+        designButton.toolTip = "Show or hide the design next to the chat (⌘⇧D)"
+        designButton.title = "Design ●"          // sized for its widest label
+        designButton.sizeToFit()
+        designButton.title = "Design"
+        let holder = NSView(frame: NSRect(x: 0, y: 0, width: designButton.frame.width + 10, height: 28))
+        designButton.frame.origin = NSPoint(x: 0, y: (28 - designButton.frame.height) / 2)
+        holder.addSubview(designButton)
+        let accessory = NSTitlebarAccessoryViewController()
+        accessory.view = holder
+        accessory.layoutAttribute = .trailing
+        window.addTitlebarAccessoryViewController(accessory)
 
         // The page draws over a blurred view of whatever is behind the window.
         let container = NSView(frame: NSRect(origin: .zero, size: NSSize(width: 1320, height: 840)))
@@ -208,6 +449,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
 
     @objc func reload(_ sender: Any?) { loadPage() }
 
+    // Zoom: makes everything in the window bigger or smaller, and is remembered.
+    static let zoomSteps: [CGFloat] = [0.7, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0]
+    func setZoom(_ value: CGFloat) {
+        let zoom = min(2.0, max(0.7, value))
+        UserDefaults.standard.set(Double(zoom), forKey: "pageZoom")
+        webView.pageZoom = zoom
+        // the terminal works out again how many rows and columns fit
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+            self.webView.evaluateJavaScript("window.dispatchEvent(new Event('resize'))", completionHandler: nil)
+        }
+    }
+    @objc func zoomIn(_ sender: Any?) { setZoom(AppDelegate.zoomSteps.first { $0 > webView.pageZoom + 0.001 } ?? 2.0) }
+    @objc func zoomOut(_ sender: Any?) { setZoom(AppDelegate.zoomSteps.last { $0 < webView.pageZoom - 0.001 } ?? 0.7) }
+    @objc func zoomReset(_ sender: Any?) { setZoom(1.0) }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let running = runningSessions()
         if running > 0 {
@@ -231,6 +487,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        // The design panel shows local sites, previews and Figma inside a frame: those load in place.
+        if action.targetFrame?.isMainFrame == false { decisionHandler(.allow); return }
         if let url = action.request.url, url.host != "127.0.0.1", url.scheme?.hasPrefix("http") == true {
             NSWorkspace.shared.open(url)
             decisionHandler(.cancel)
@@ -272,6 +530,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
         let viewItem = NSMenuItem()
         let view = NSMenu(title: "View")
         view.addItem(withTitle: "Reload", action: #selector(reload(_:)), keyEquivalent: "r")
+        view.addItem(.separator())
+        view.addItem(withTitle: "Actual Size", action: #selector(zoomReset(_:)), keyEquivalent: "0")
+        view.addItem(withTitle: "Zoom In", action: #selector(zoomIn(_:)), keyEquivalent: "+")
+        let zoomInToo = view.addItem(withTitle: "Zoom In", action: #selector(zoomIn(_:)), keyEquivalent: "=")   // Cmd and = , without Shift
+        zoomInToo.isHidden = true
+        zoomInToo.allowsKeyEquivalentWhenHidden = true
+        view.addItem(withTitle: "Zoom Out", action: #selector(zoomOut(_:)), keyEquivalent: "-")
+        view.addItem(.separator())
         let fs = view.addItem(withTitle: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
         fs.keyEquivalentModifierMask = [.command, .control]
         viewItem.submenu = view
@@ -285,7 +551,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
         let closeWindow = win.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         closeWindow.keyEquivalentModifierMask = [.command, .shift]
         win.addItem(.separator())
-        win.addItem(withTitle: "Session Terminal", action: #selector(showWindow(_:)), keyEquivalent: "0")
+        win.addItem(withTitle: "Session Terminal", action: #selector(showWindow(_:)), keyEquivalent: "")   // Cmd+0 is Actual Size
         windowItem.submenu = win
         main.addItem(windowItem)
         NSApp.windowsMenu = win

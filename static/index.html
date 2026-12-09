@@ -162,7 +162,7 @@
   .stage { flex: 1; position: relative; margin: 0 10px 10px 0; min-height: 0; background: var(--ink);
     border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
   .app.collapsed .stage { margin-left: 10px; }
-  .pane { position: absolute; inset: 0 0 8px 0; padding: 10px 4px 0 14px; display: none; }
+  .pane { position: absolute; inset: 0 0 8px 0; padding: 10px 4px 0 22px; display: none; }
   .pane.active { display: block; }
   .xterm .xterm-viewport { background-color: transparent !important; }
 
@@ -200,6 +200,35 @@
   .tab.pinned.arming { box-shadow: inset 0 0 0 1.5px var(--danger); color: var(--danger); }
   .agentnode { width: 9px; height: 9px; margin: -4.5px 0 0 -4px; background: var(--g); border-radius: 3px; transform: rotate(45deg); }
   .ghead .actions button.wide { width: auto; white-space: nowrap; flex: none; padding: 0 8px; height: 20px; color: var(--text); background: var(--raise-2); }
+  .skillsbtn { flex: none; padding: 3px 9px; font-size: 12px; color: var(--muted); }
+  .skillsbtn:hover { color: var(--text); }
+  .gh { width: min(1120px, 100%); height: min(740px, 100%); display: grid; grid-template-columns: 236px 290px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr);
+    border-radius: 14px; background: #222b31; border: 1px solid var(--line); box-shadow: 0 20px 60px rgba(0, 0, 0, .55); overflow: hidden; }
+  .gh header { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  .gh header h2 { margin: 0; font-size: 15px; } .gh header span { color: var(--faint); font-size: 12px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .gh .col2 { min-height: 0; overflow: auto; border-right: 1px solid var(--line); padding: 8px; display: flex; flex-direction: column; gap: 2px; }
+  .gh .view { min-height: 0; overflow: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+  .gh h3 { margin: 8px 6px 3px; font-size: 11px; font-weight: 600; color: var(--faint); text-transform: uppercase; letter-spacing: .04em; }
+  .gh .it { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 7px; text-align: left; width: 100%; min-width: 0; }
+  .gh .it:hover { background: var(--raise); } .gh .it.on { background: var(--raise-2); }
+  .gh .it img, .gh .it .av { flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--raise-2); }
+  .gh .it .av { border-radius: 5px; display: grid; place-items: center; font-size: 11px; color: var(--muted); }
+  .gh .it div { flex: 1; min-width: 0; } .gh .it b, .gh .it small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .gh .it b { font-weight: 500; font-size: 13px; } .gh .it small { color: var(--faint); font-size: 11.5px; }
+  .gh .it i { flex: none; font-style: normal; font-size: 11px; color: var(--live); }
+  .gh .it .rm { flex: none; color: var(--faint); padding: 0 4px; border-radius: 4px; visibility: hidden; } .gh .it:hover .rm { visibility: visible; } .gh .it .rm:hover { color: var(--text); }
+  .gh form { display: flex; gap: 6px; padding: 2px 2px 6px; }
+  .gh input { flex: 1; min-width: 0; padding: 6px 9px; border-radius: 7px; border: 1px solid var(--line); background: rgba(0, 0, 0, .25); color: var(--text); font: inherit; font-size: 12.5px; outline: none; }
+  .gh input:focus { border-color: var(--muted); }
+  .gh .note.limit { margin: 0 2px 4px; padding: 7px 9px; border-radius: 8px; background: var(--raise); font-size: 11.5px; color: var(--muted); } .gh .note.limit b { color: var(--text); font-weight: 600; }
+  .gh .note { color: var(--faint); font-size: 12.5px; padding: 8px; line-height: 1.45; } .gh .note.bad { color: var(--elsewhere); }
+  .gh .view h2 { margin: 0; font-size: 17px; } .gh .view .from { color: var(--muted); font-size: 12.5px; } .gh .view .from a { color: var(--text); }
+  .gh .acts { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .gh .acts span { color: var(--muted); font-size: 12.5px; }
+  .gh .warn { padding: 9px 11px; border-radius: 9px; background: rgba(242, 180, 90, .12); border: 1px solid rgba(242, 180, 90, .35); font-size: 12.5px; line-height: 1.45; }
+  .gh .warn code { font-size: 12px; } .gh .files { color: var(--muted); font-size: 12px; line-height: 1.6; } .gh .files code { color: var(--text); }
+  .gh pre { margin: 0; padding: 12px; border-radius: 9px; background: rgba(0, 0, 0, .28); border: 1px solid var(--line); white-space: pre-wrap; word-break: break-word;
+    font: 12px/1.5 "SF Mono", Menlo, monospace; color: var(--text); user-select: text; -webkit-user-select: text; }
+  @media (max-width: 860px) { .gh { grid-template-columns: 170px 200px minmax(0, 1fr); } }
   .modal { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, .45); display: grid; place-items: center; padding: 20px; }
   .sheet { width: min(440px, 100%); max-height: 100%; overflow: auto; display: flex; flex-direction: column; gap: 12px; padding: 18px;
     border-radius: 14px; background: #222b31; border: 1px solid var(--line); box-shadow: 0 20px 60px rgba(0, 0, 0, .55); }
@@ -268,6 +297,75 @@
   .menu .swatches { display: flex; gap: 7px; padding: 6px 8px; }
   .menu .swatches button { width: 16px; height: 16px; border-radius: 50%; background: var(--g); }
   .menu .swatches button.on { box-shadow: 0 0 0 2px #222b31, 0 0 0 3.5px var(--g); }
+
+  /* ------------------------------------------------ design panel */
+  .tabrow { display: flex; align-items: center; flex: none; }
+  .tabrow .tabs { flex: 1; min-width: 0; }
+  .dbtn { flex: none; height: 28px; padding: 0 10px; margin: 0 10px 0 2px; border-radius: 8px; color: var(--muted);
+    display: flex; align-items: center; gap: 6px; position: relative; white-space: nowrap; }
+  .native .dbtn { transform: translateY(-3px); }
+  .dbtn:hover, .dbtn.on { background: var(--raise); color: var(--text); }
+  .dbtn.has::after { content: ""; position: absolute; right: 4px; top: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--elsewhere); }
+  .work { flex: 1; min-height: 0; display: flex; }
+  .work .col { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+  .divider, .design { display: none; }
+  .work.with-design .stage { margin-right: 0; }
+  .work.with-design .divider { display: block; flex: none; width: 10px; margin: 10px 0; cursor: col-resize; position: relative; }
+  .divider::after { content: ""; position: absolute; left: 4px; top: 50%; width: 2px; height: 36px; margin-top: -18px; border-radius: 1px; background: var(--raise-2); }
+  .divider:hover::after, .work.dragging .divider::after { background: var(--muted); }
+  .work.with-design .design { display: flex; flex-direction: column; flex: none; width: calc(var(--dw, .45) * 100%); min-width: 300px;
+    margin: 10px 10px 10px 0; background: var(--ink); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  /* in the Mac app the Design button lives in the title bar, top right, and the panel starts under it */
+  .native .work.with-design .design { margin-top: calc(var(--strip) + 2px); }
+  .native.titlebtn .dbtn { display: none; }
+  .work.with-design .dbtn { margin-right: 2px; }
+  .work.dragging { user-select: none; -webkit-user-select: none; cursor: col-resize; }
+  .work.dragging iframe, .work.dragging video, .work.dragging .pane { pointer-events: none; }
+  .dbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 7px 8px; border-bottom: 1px solid var(--line); flex: none; }
+  .dbar input { flex: 1 1 80px; min-width: 60px; padding: 4px 9px; font-size: 12px; }
+  .dbar button { flex: none; height: 26px; min-width: 26px; padding: 0 7px; border-radius: 7px; color: var(--muted); white-space: nowrap; }
+  .dbar button:hover { background: var(--raise); color: var(--text); }
+  .dbar button.on { background: var(--raise-2); color: var(--text); }
+  .dbar .dpick { max-width: 190px; display: flex; align-items: center; gap: 5px; color: var(--text); font-weight: 600; }
+  .dbar .dpick span { overflow: hidden; text-overflow: ellipsis; }
+  .dbar .dpick svg { flex: none; color: var(--faint); }
+  .seg { display: flex; flex: none; background: var(--raise); border-radius: 8px; padding: 1px; }
+  .seg button { height: 24px; font-size: 12px; }
+  .dview { flex: 1; min-height: 0; position: relative; display: flex; justify-content: center; overflow: auto; background: #0d1215; }
+  .dview .frame { flex: 1 1 auto; width: 100%; display: flex; }
+  .dview .frame.sized { flex: none; margin: 12px auto; border: 1px solid var(--raise-2); border-radius: 12px; overflow: hidden; max-width: calc(100% - 24px); }
+  .dview iframe { flex: 1; width: 100%; height: 100%; border: 0; background: #fff; }
+  .dview img, .dview video { max-width: 100%; max-height: 100%; margin: auto; object-fit: contain; }
+  .dempty { margin: auto; max-width: 360px; padding: 24px; color: var(--muted); line-height: 1.5; }
+  .dempty h2 { font-size: 16px; font-weight: 650; color: var(--text); margin: 0 0 8px; }
+  .dempty p { margin: 0 0 10px; }
+  .dempty .made { display: flex; flex-direction: column; gap: 2px; margin: 12px -8px; }
+  .dempty .made button { text-align: left; padding: 6px 8px; border-radius: 7px; color: var(--text); display: flex; gap: 10px; align-items: baseline; }
+  .dempty .made button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dempty .made button:hover { background: var(--raise); }
+  .dempty .made small { color: var(--faint); margin-left: auto; flex: none; }
+
+  /* ------------------------------------------------ voice */
+  /* the microphone sits in the corner of the chat, next to where you type */
+  .micbtn { position: absolute; left: 1px; bottom: 16px; z-index: 21; width: 38px; height: 38px; border-radius: 50%; display: none;
+    place-items: center; color: var(--text); background: #2a343b; border: 1px solid var(--raise-2); box-shadow: 0 6px 18px rgba(0, 0, 0, .4); opacity: .78; }
+  .micbtn.ready { display: grid; }
+  /* placed on the status line under the prompt, right after the model name */
+  .micbtn.inline { right: auto; bottom: auto; width: 34px; height: 34px; box-shadow: none; opacity: .95; }
+  .micbtn svg { width: 21px; height: 24px; }
+  .voice.inline { right: auto; bottom: auto; }
+  .micbtn:hover { opacity: 1; background: #344049; }
+  .micbtn.on { opacity: 1; background: #e5484d; border-color: #e5484d; color: #fff; animation: micpulse 1.4s ease-out infinite; }
+  @keyframes micpulse { 0% { box-shadow: 0 0 0 0 rgba(229, 72, 77, .55); } 100% { box-shadow: 0 0 0 14px rgba(229, 72, 77, 0); } }
+  @media (prefers-reduced-motion: reduce) { .micbtn.on { animation: none; } }
+  .voice { position: absolute; left: 36px; bottom: 16px; z-index: 20; max-width: min(640px, calc(100% - 90px));
+    display: none; align-items: flex-start; gap: 10px; padding: 9px 14px; border-radius: 14px; background: #222b31; border: 1px solid var(--raise-2);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, .45); line-height: 1.4; }
+  .voice.on { display: flex; }
+  .voice i { flex: none; width: 9px; height: 9px; margin-top: 5px; border-radius: 50%; background: #ff5b4f; animation: pulse 1.1s ease-in-out infinite; }
+  .voice.problem i { background: var(--elsewhere); animation: none; }
+  .voice span { min-width: 0; max-height: 7.2em; overflow: hidden; display: flex; flex-direction: column-reverse; }
+  .voice small { flex: none; color: var(--faint); white-space: nowrap; margin-top: 1px; }
 </style>
 </head>
 <body>
@@ -294,7 +392,7 @@
       </div>
       <div class="toolswitch" id="toolSwitch" role="tablist" aria-label="Which assistant">
         <button data-tool="claude" role="tab">Claude</button><button data-tool="codex" role="tab">Codex</button></div>
-      <div class="scope"><select id="folder" aria-label="Show chats from"></select></div>
+      <div class="scope"><select id="folder" aria-label="Show chats from"></select><button class="btn skillsbtn" id="skillsBtn" title="Browse and install skills that people share on GitHub">Skills</button></div>
       <div class="searchinfo" id="searchInfo"></div>
       <div class="stale" id="stale" role="status"><b>Update installed.</b> Quit Session Terminal (⌘Q) and open it again to finish. Your open tabs come back. Until then, new features may not save.</div>
       <div class="views" id="views" role="tablist" aria-label="Which chats to show"></div>
@@ -302,13 +400,25 @@
     <div class="list" id="list"><div class="empty">Loading your chats…</div></div>
   </aside>
   <main>
+    <div class="work" id="work">
+    <div class="col">
     <div class="strip"><span id="stripTitle"></span></div>
-    <div class="tabs" id="tabs">
-      <button class="toggle" id="toggle" title="Show or hide the sidebar" aria-label="Show or hide the sidebar">
-        <svg width="16" height="14" viewBox="0 0 16 14" fill="none" stroke="currentColor" stroke-width="1.3"><rect x=".65" y=".65" width="14.7" height="12.7" rx="3"/><path d="M5.5 1v12"/></svg>
+    <div class="tabrow">
+      <div class="tabs" id="tabs">
+        <button class="toggle" id="toggle" title="Show or hide the sidebar" aria-label="Show or hide the sidebar">
+          <svg width="16" height="14" viewBox="0 0 16 14" fill="none" stroke="currentColor" stroke-width="1.3"><rect x=".65" y=".65" width="14.7" height="12.7" rx="3"/><path d="M5.5 1v12"/></svg>
+        </button>
+      </div>
+      <button class="dbtn" id="designBtn" title="Show or hide the design next to the chat (⌘⇧D)" aria-pressed="false">
+        <svg width="16" height="14" viewBox="0 0 16 14" fill="none" stroke="currentColor" stroke-width="1.3"><rect x=".65" y=".65" width="14.7" height="12.7" rx="3"/><path d="M9.5 1v12"/><path d="M10 1.5h3.2a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H10z" fill="currentColor" stroke="none" opacity=".45"/></svg>
+        <span>Design</span>
       </button>
     </div>
     <div class="stage" id="stage">
+      <button class="micbtn" id="micBtn" title="Talk instead of typing (⌘⇧M). Right-click to change the language." aria-label="Talk instead of typing" aria-pressed="false">
+        <svg width="16" height="18" viewBox="0 0 16 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="5" y="1" width="6" height="10" rx="3" fill="currentColor" stroke="none"/><path d="M2 8.5a6 6 0 0 0 12 0M8 14.5V17"/></svg>
+      </button>
+      <div class="voice" id="voice" role="status"><i></i><span id="voiceText"></span><small id="voiceHint"></small></div>
       <div class="welcome" id="welcome"><div>
         <h1>Pick a chat to reopen it</h1>
         <p>Every chat you have had is on the left, newest first. Switch between Claude and Codex at the top. Press Enter in the search box to search inside them.</p>
@@ -317,8 +427,23 @@
           <i class="l2"></i><span>Changed in the last 10 minutes, so probably open in another terminal</span>
           <span style="font-size:13px;line-height:1.3">✋</span><span>Claude finished or is asking you something. A blinking dot means it is still working.</span>
         </div>
-        <div class="keys"><span><kbd class="k">⌘K</kbd>Search</span><span><kbd class="k">⇧↩</kbd>New line in a prompt</span><span><kbd class="k">⌘T</kbd>New tab</span><span><kbd class="k">⌘W</kbd>Close tab</span><span><kbd class="k">⌘1-9</kbd>Jump to a tab</span></div>
+        <div class="keys"><span><kbd class="k">⌘K</kbd>Search</span><span><kbd class="k">⇧↩</kbd>New line in a prompt</span><span><kbd class="k">⌘T</kbd>New tab</span><span><kbd class="k">⌘W</kbd>Close tab</span><span><kbd class="k">⌘1-9</kbd>Jump to a tab</span><span><kbd class="k">⌘⇧D</kbd>Design next to the chat</span></div>
       </div></div>
+    </div>
+    </div>
+    <div class="divider" id="divider" title="Drag to resize"></div>
+    <section class="design" id="design" aria-label="Design">
+      <div class="dbar">
+        <button class="dpick" id="dPick" title="Pages, images, videos and sites this chat made"><span id="dName">Design</span><svg width="9" height="6" viewBox="0 0 9 6" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M1 1l3.5 3.5L8 1"/></svg></button>
+        <input id="dAddr" placeholder="Paste a file path, a link or a Figma link" spellcheck="false" autocomplete="off" aria-label="What to show">
+        <div class="seg" id="dSize" role="group" aria-label="Screen size"><button data-w="0">Full</button><button data-w="820">Tablet</button><button data-w="390">Phone</button></div>
+        <button id="dFollow" title="Follow the chat: always show the newest thing it makes">Follow</button>
+        <button id="dReload" title="Reload" aria-label="Reload">↻</button>
+        <button id="dOut" title="Open in your browser (use this if the page stays blank)" aria-label="Open in your browser">↗</button>
+        <button id="dClose" title="Hide the design (⌘⇧D)" aria-label="Hide the design">×</button>
+      </div>
+      <div class="dview" id="dView"></div>
+    </section>
     </div>
   </main>
 </div>
@@ -353,6 +478,127 @@
     return data;
   }
   const post = (path, body) => api(path, { method: "POST", body: JSON.stringify(body) });
+
+
+  // ------------------------------------------------------------- skills from GitHub
+  // Browse the skills people share on GitHub, read one in full, then install it.
+  function skillsBrowser() {
+    closeMenu(); document.querySelector(".modal")?.remove();
+    const m = document.createElement("div");
+    m.className = "modal";
+    m.innerHTML = `<div class="gh" role="dialog" aria-label="Skills from GitHub">
+      <header><h2>Skills from GitHub</h2><span id="ghWho"></span><button class="btn" data-x>Close</button></header>
+      <div class="col2" id="ghSrc"><div class="note">Connecting to GitHub…</div></div>
+      <div class="col2" id="ghList"><div class="note">Pick a person or a repository on the left.</div></div>
+      <div class="view" id="ghView"><div class="note">Pick a skill to read it. Nothing is installed until you press Install.</div></div></div>`;
+    document.body.appendChild(m);
+    const q = (id) => m.querySelector("#" + id);
+    const close = () => m.remove();
+    m.addEventListener("mousedown", (e) => { if (e.target === m) close(); });
+    m.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Escape") close(); });
+    m.querySelector("[data-x]").onclick = close;
+    const st = { sources: [], found: [], source: null, skill: null, turn: 0 };
+    const bad = (el, d) => { el.innerHTML = `<div class="note bad">${esc(d?.error || "GitHub could not be reached.")}</div>`; };
+    const av = (s) => s.avatar ? `<img src="${esc(s.avatar)}&s=40" alt="" loading="lazy">` : `<span class="av">${s.id.includes("/") ? "▤" : "@"}</span>`;
+    const KINDS = { added: "Added by you", "added-repo": "Added by you", following: "People you follow", starred: "Repositories you starred", you: "You" };
+
+    function drawSources() {
+      let html = `<form id="ghAdd"><input name="id" placeholder="Add a person or owner/repo" spellcheck="false" autocomplete="off" aria-label="Add a GitHub person or repository"></form>
+        <form id="ghFind"><input name="q" placeholder="Search all of GitHub" spellcheck="false" autocomplete="off" aria-label="Search GitHub for skill repositories"></form>
+        <div class="note limit"><b>Good to know:</b> GitHub allows about 10 skill searches a minute. If you click through many people quickly, wait a minute and try again. Results are kept for 10 minutes.</div><div id="ghMsg"></div>`;
+      const row = (s, extra = "") => `<button class="it${st.source === s.id ? " on" : ""}" data-src="${esc(s.id)}">${av(s)}<div><b>${esc(s.id)}</b>${s.title ? `<small>${esc(s.title)}</small>` : ""}</div>${extra}</button>`;
+      if (st.found.length) html += `<h3>Found on GitHub</h3>` + st.found.map((s) => row(s, `<small>★ ${s.stars >= 1000 ? Math.round(s.stars / 100) / 10 + "k" : s.stars}</small>`)).join("");
+      let last = "";
+      for (const s of st.sources) {
+        const head = KINDS[s.kind];
+        if (head !== last) { html += `<h3>${head}</h3>`; last = head; }
+        html += row(s, s.kind.startsWith("added") ? `<span class="rm" data-rm="${esc(s.id)}" title="Take off this list">×</span>` : "");
+      }
+      q("ghSrc").innerHTML = html;
+      q("ghAdd").onsubmit = async (e) => {
+        e.preventDefault(); const id = e.target.id.value.trim(); if (!id) return;
+        const d = await post("/api/gh/source", { id, add: true }).catch(() => null);
+        if (!d?.ok) { q("ghMsg").innerHTML = `<div class="note bad">${esc(d?.error || "Could not add that.")}</div>`; return; }
+        await loadSources(); pick(d.id);
+      };
+      q("ghFind").onsubmit = async (e) => {
+        e.preventDefault(); q("ghMsg").innerHTML = `<div class="note">Searching…</div>`;
+        const d = await api("/api/gh/discover?q=" + encodeURIComponent(e.target.q.value.trim())).catch(() => null);
+        if (!d?.ok) { q("ghMsg").innerHTML = `<div class="note bad">${esc(d?.error || "Search failed.")}</div>`; return; }
+        st.found = d.repos; drawSources();
+        if (!d.repos.length) q("ghMsg").innerHTML = `<div class="note">Nothing found for that.</div>`;
+      };
+    }
+    async function loadSources() {
+      const d = await api("/api/gh/sources").catch(() => null);
+      if (!d?.ok) {
+        q("ghSrc").innerHTML = `<div class="note bad">${esc(d?.error || "GitHub could not be reached.")}</div>` + (d?.need === "login"
+          ? `<div class="note">Open a plain shell tab, run <b>gh auth login</b>, then open this window again.</div>`
+          : d?.need === "gh" ? `<div class="note">Install it from <b>cli.github.com</b>, sign in with <b>gh auth login</b>, then open this window again.</div>` : "");
+        return;
+      }
+      st.sources = d.sources; q("ghWho").textContent = "Signed in as " + d.login; drawSources();
+    }
+    async function pick(id) {
+      st.source = id; st.skill = null; drawSources();
+      const turn = ++st.turn, box = q("ghList");
+      box.innerHTML = `<div class="note">Looking for skills in ${esc(id)}…</div>`;
+      const d = await api("/api/gh/skills?source=" + encodeURIComponent(id)).catch(() => null);
+      if (turn !== st.turn) return;
+      if (!d?.ok) return bad(box, d);
+      st.skills = d.skills; drawSkills(d);
+    }
+    function drawSkills(d) {
+      const box = q("ghList");
+      if (!st.skills.length) { box.innerHTML = `<div class="note">No skills published here${d?.hidden ? " (only copies of other projects)" : ""}.</div>`; return; }
+      let html = "", last = "";
+      for (const s of st.skills) {
+        if (s.repo !== last) { html += `<h3>${esc(s.repo)}</h3>`; last = s.repo; }
+        const on = st.skill && st.skill.repo === s.repo && st.skill.path === s.path;
+        html += `<button class="it${on ? " on" : ""}" data-repo="${esc(s.repo)}" data-path="${esc(s.path)}"><div><b>${esc(s.name)}</b></div>${s.installed?.by === "app" && s.installed.repo === s.repo ? "<i>Installed</i>" : ""}</button>`;
+      }
+      if (d?.more) html += `<div class="note">Only the first 100 files are listed.</div>`;
+      box.innerHTML = html;
+    }
+    async function show(repo, path) {
+      st.skill = { repo, path }; drawSkills();
+      const turn = ++st.turn, box = q("ghView");
+      box.innerHTML = `<div class="note">Reading the skill…</div>`;
+      const d = await api(`/api/gh/skill?repo=${encodeURIComponent(repo)}&path=${encodeURIComponent(path)}`).catch(() => null);
+      if (turn !== st.turn) return;
+      if (!d?.ok) return bad(box, d);
+      const mine = d.installed?.by === "app" && d.installed.repo === repo, clash = d.installed && !mine;
+      box.innerHTML = `<h2>${esc(d.name)}</h2>
+        <div class="from">From <a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(repo)}</a> · ${d.files.length} file${d.files.length === 1 ? "" : "s"} · ${Math.max(1, Math.round(d.bytes / 1024))} KB</div>
+        <div class="acts">${mine ? `<button class="btn" data-act="install">Update</button><button class="btn" data-act="remove">Remove</button><button class="btn primary" data-act="agent">Make an agent with it</button><span>Installed. Type /${esc(d.name)} in a new chat.</span>`
+          : clash ? `<span>You already have a skill called ${esc(d.name)}. Installing from here would not touch it, so it is switched off.</span>`
+          : d.too_big ? `<span>This skill is too big to install from here.</span>` : `<button class="btn primary" data-act="install">Install</button><span>Copies it into your Claude skills folder.</span>`}</div>
+        ${d.scripts.length ? `<div class="warn"><b>This skill comes with ${d.scripts.length} program file${d.scripts.length === 1 ? "" : "s"}.</b> Claude may run them on your Mac when it uses the skill, with your access to your files. Install it only if you trust ${esc(repo.split("/")[0])}.<br>${d.scripts.slice(0, 12).map((f) => `<code>${esc(f)}</code>`).join(", ")}${d.scripts.length > 12 ? " and more" : ""}</div>`
+          : `<div class="files">No program files. A skill is still instructions that Claude follows, so read it before installing.</div>`}
+        ${d.links ? `<div class="files">${d.links} link${d.links === 1 ? "" : "s"} in this folder will not be copied.</div>` : ""}
+        <div class="files">Files: ${d.files.slice(0, 40).map((f) => `<code>${esc(f.path)}</code>`).join(", ")}${d.files.length > 40 ? " and more" : ""}</div>
+        <pre>${esc(d.text)}</pre>`;
+      box.scrollTop = 0;
+      box.querySelectorAll("[data-act]").forEach((b) => b.onclick = async () => {
+        const act = b.dataset.act;
+        if (act === "agent") { close(); return agentEditor(null, { name: d.name, skill: d.name }); }
+        b.disabled = true; b.textContent = act === "remove" ? "Removing…" : "Installing…";
+        const r = await post(act === "remove" ? "/api/gh/remove" : "/api/gh/install", act === "remove" ? { name: d.name } : { repo, path }).catch(() => null);
+        if (!r?.ok) { b.disabled = false; b.textContent = act === "remove" ? "Remove" : "Install"; b.insertAdjacentHTML("afterend", `<span class="note bad">${esc(r?.error || "That did not work.")}</span>`); return; }
+        const s = st.skills?.find((x) => x.repo === repo && x.path === path);
+        if (s) s.installed = act === "remove" ? null : { by: "app", repo, path };
+        show(repo, path);
+      });
+    }
+    m.addEventListener("click", async (e) => {
+      const rm = e.target.closest("[data-rm]");
+      if (rm) { e.stopPropagation(); await post("/api/gh/source", { id: rm.dataset.rm, add: false }).catch(() => {}); return loadSources(); }
+      const src = e.target.closest("[data-src]"); if (src) return pick(src.dataset.src);
+      const sk = e.target.closest("[data-repo]"); if (sk) return show(sk.dataset.repo, sk.dataset.path);
+    });
+    loadSources();
+  }
+  $("skillsBtn").addEventListener("click", skillsBrowser);
 
   // ------------------------------------------------------------- helpers
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -498,7 +744,7 @@
   }
   function agentEditor(a, preset) {
     const isNew = !a;
-    a = a || { ...preset, id: Math.random().toString(36).slice(2, 10).padEnd(8, "0"), name: "", skill: "", prompt: "", session_id: preset?.session_id || "", name: preset?.name || "", cwd: preset?.cwd || store.get("st-last-cwd", "") || state.topFolder || "", color: COLORS[1 + agents().length % 8], tool: preset?.session_id ? toolOf(sessionById(preset.session_id)) : state.tool };
+    a = a || { ...preset, id: Math.random().toString(36).slice(2, 10).padEnd(8, "0"), name: "", skill: preset?.skill || "", prompt: "", session_id: preset?.session_id || "", name: preset?.name || "", cwd: preset?.cwd || store.get("st-last-cwd", "") || state.topFolder || "", color: COLORS[1 + agents().length % 8], tool: preset?.session_id ? toolOf(sessionById(preset.session_id)) : state.tool };
     let chatId = a.session_id || "";
     closeMenu(); document.querySelector(".modal")?.remove();
     const m = document.createElement("div");
@@ -649,6 +895,8 @@
     const items = t.session_id ? groupChoices(t.session_id, x, y) : [{ heading: "A plain shell cannot join a group" }];
     items.push("-");
     items.push({ label: pinned ? "Unpin tab" : "Pin tab", action: () => togglePinTab(t) });
+    if (t.state === "attention") items.push({ label: "Mark as read", action: () => setUnread(t, false) });
+    else if (t.state === "idle") items.push({ label: "Mark as unread ✋", action: () => setUnread(t, true) });
     items.push(
       { label: "Close tab", hint: "⌘W", action: () => closeTerm(t.id) },
       { label: "Close other tabs", disabled: state.terms.length < 2, action: () => closeMany(state.terms.filter((x) => x.id !== t.id)) },
@@ -890,12 +1138,13 @@
     const term = new Terminal({
       fontFamily: '"SF Mono", "JetBrains Mono", Menlo, Monaco, monospace', fontSize: 13, lineHeight: 1.2,
       cursorBlink: true, scrollback: 10000, allowProposedApi: true, macOptionIsMeta: false,
+      linkHandler: { activate: (e, uri) => openLink(uri) },      // links the chat prints as links (file paths)
       theme: { background: "#12181c", foreground: "#e4eae8", cursor: "#f2b45a", cursorAccent: "#12181c",
                selectionBackground: "rgba(228,234,232,.22)" },
     });
     const fit = new FitAddon.FitAddon();
     term.loadAddon(fit);
-    if (window.WebLinksAddon) term.loadAddon(new WebLinksAddon.WebLinksAddon((e, uri) => window.open(uri, "_blank", "noopener")));
+    if (window.WebLinksAddon) term.loadAddon(new WebLinksAddon.WebLinksAddon((e, uri) => openLink(uri), { urlRegex: /(?:https?|file):[/]{2}[^\s"'!*(){}|\\\^<>`]*[^\s"':,.!?{}|\\\^~\[\]`()<>]/i }));
     term.open(el);
     const pane = { el, term, fit, ws: null, id: t.id };
     state.panes[t.id] = pane;
@@ -933,6 +1182,7 @@
   function refit() { const p = state.panes[state.active]; if (p) try { p.fit.fit(); } catch (_) {} }
 
   function activate(id) {
+    if (state.active !== id) heldUnread.delete(id);      // coming back to it: now it counts as read
     state.active = id;
     markSeen();
     for (const [pid, p] of Object.entries(state.panes)) p.el.classList.toggle("active", pid === id);
@@ -946,6 +1196,7 @@
     }
     renderTabs(); render();
     document.querySelector(".tab.active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    showDesign(); loadArtifacts(); micReady();
   }
 
   // Like Chrome's "continue where you left off": the open chats are remembered,
@@ -975,9 +1226,16 @@
     if (last) activate(last.id);
   }
   // The tab you are looking at never keeps its hand up.
+  // Tabs you marked unread yourself while looking at them: the hand stays until you leave and come back.
+  const heldUnread = new Set();
+  function setUnread(t, on) {
+    if (on) { if (t.id === state.active) heldUnread.add(t.id); t.state = "attention"; post(`/api/terms/${t.id}/unseen`, {}).catch(() => {}); }
+    else { heldUnread.delete(t.id); t.state = "idle"; post(`/api/terms/${t.id}/seen`, {}).catch(() => {}); }
+    renderTabs(); render(); announce();
+  }
   function markSeen() {
     const t = state.terms.find((x) => x.id === state.active);
-    if (t && t.state === "attention" && document.hasFocus()) { t.state = "idle"; post(`/api/terms/${t.id}/seen`, {}).catch(() => {}); return true; }
+    if (t && t.state === "attention" && document.hasFocus() && !heldUnread.has(t.id)) { t.state = "idle"; post(`/api/terms/${t.id}/seen`, {}).catch(() => {}); return true; }
   }
   let lastWaiting = 0;
   function announce() {
@@ -998,6 +1256,7 @@
         if (!state.terms.some((t) => t.id === id)) { state.panes[id].ws?.close(); state.panes[id].term.dispose(); state.panes[id].el.remove(); delete state.panes[id]; }
       }
       if (state.active && !state.terms.some((t) => t.id === state.active)) state.active = null;
+      micReady();
       if (!state.active && state.terms.length) activate(visibleTabs().pop()?.id || state.terms[state.terms.length - 1].id);
       else if (!document.querySelector(".tab.dragging")) { renderTabs(); render(); }
     } catch (_) {}
@@ -1074,6 +1333,8 @@
     if (cmd && e.shiftKey && (e.code === "BracketRight" || e.code === "BracketLeft")) return true;
     if (e.ctrlKey && !e.metaKey && e.key === "Tab") return true;
     if ((e.metaKey || e.ctrlKey) && !e.shiftKey && k === "k") return true;
+    if (cmd && e.shiftKey && k === "d") return true;
+    if (cmd && e.shiftKey && k === "m" && nativeVoice) return true;
     return false;
   }
   window.addEventListener("keydown", (e) => {
@@ -1081,6 +1342,8 @@
     e.preventDefault(); e.stopPropagation();
     const k = e.key.toLowerCase();
     if (k === "k") { $("app").classList.remove("collapsed"); $("search").focus(); $("search").select(); return; }
+    if (k === "d") return toggleDesign();
+    if (k === "m") return toggleVoice();
     if (e.key === "Tab") return step(e.shiftKey ? -1 : 1);
     if (e.code === "BracketRight") return step(1);
     if (e.code === "BracketLeft") return step(-1);
@@ -1090,6 +1353,298 @@
     const target = n === 9 ? tabs[tabs.length - 1] : tabs[n - 1];
     if (target) activate(target.id);
   }, true);
+
+
+  // --------------------------------------------------------------- voice
+  // The Mac app listens and sends the words here. They are typed into the chat
+  // in front (or the box you are typing in), never sent: you press Enter.
+  const nativeVoice = window.webkit?.messageHandlers?.voice;
+  let voiceOn = false, voiceTimer;
+  const VOICE_LANGS = [["English (US)", "en-US"], ["English (UK)", "en-GB"], ["Polski", "pl-PL"], ["Deutsch", "de-DE"]];
+  const voiceLang = () => store.get("st-voice-lang", "en-US");
+  const toggleVoice = () => nativeVoice?.postMessage({ toggle: true, language: voiceLang() });
+  const micReady = () => { $("micBtn").classList.toggle("ready", !!nativeVoice && !!state.active); placeMic(); };
+  // The button sits on Claude's status line at the bottom left, just after the
+  // model name. When that line is not on screen it waits in the corner.
+  function placeMic() {
+    const b = $("micBtn"), box = $("voice"), pane = state.panes[state.active];
+    if (!pane || !b.classList.contains("ready")) return;
+    const term = pane.term, buf = term.buffer.active, screen = pane.el.querySelector(".xterm-screen");
+    // on the left edge, in front of the status line that starts with the model name; else in front of the last line
+    let row = -1;
+    if (screen && buf.viewportY === buf.baseY) {
+      for (let r = term.rows - 1; r >= Math.max(0, term.rows - 10); r--) {
+        const s = buf.getLine(buf.viewportY + r)?.translateToString(true) || "";
+        if (/\b(Fable|Opus|Sonnet|Haiku|Mythos|gpt-[\w.]+)\b[^|]*\|/i.test(s)) { row = r; break; }
+      }
+    }
+    const st = $("stage").getBoundingClientRect(), sc = screen?.getBoundingClientRect();
+    const ch = sc ? sc.height / term.rows : 0;
+    const inline = !!sc && ch > 0;
+    // centred between that line and the one under it, so it never touches the prompt above
+    const top = !inline ? 0 : row >= 0 ? sc.top - st.top + (row + 1) * ch - 17 : sc.bottom - st.top - 36;
+    b.classList.toggle("inline", inline); box.classList.toggle("inline", inline);
+    b.style.left = inline ? "2px" : ""; b.style.top = inline ? Math.min(top, st.height - 38) + "px" : "";
+    box.style.left = inline ? "44px" : ""; box.style.top = inline ? Math.max(6, Math.min(top, st.height - 38) - 3) + "px" : "";
+    box.style.maxWidth = "";
+  }
+  setInterval(placeMic, 400);
+  $("micBtn").onclick = toggleVoice;
+  $("micBtn").addEventListener("mousedown", (e) => e.preventDefault());     // keep the cursor where you were typing
+  $("micBtn").addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    showMenu(e.clientX, e.clientY - 150, [{ heading: "Language you speak" },
+      ...VOICE_LANGS.map(([label, code]) => ({ label, checked: voiceLang() === code, action: () => { store.set("st-voice-lang", code); nativeVoice?.postMessage({ language: code }); } }))]);
+  });
+  // Types what was said into the box you are in, or else into the chat in front. Never presses Enter.
+  function typeVoice(text) {
+    text = (text || "").trim();
+    if (!text) return true;
+    const el = document.activeElement;
+    if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA") && !el.closest(".xterm")) {
+      el.setRangeText(text + " ", el.selectionStart ?? el.value.length, el.selectionEnd ?? el.value.length, "end");
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      return true;
+    }
+    const pane = state.panes[state.active];
+    if (pane?.ws?.readyState !== 1) return false;
+    pane.ws.send(JSON.stringify({ t: "in", d: text + " " })); pane.term.focus();
+    return true;
+  }
+  let voiceLast = "", voiceQuiet, voiceIdle;
+  const voiceIdleSoon = () => { clearTimeout(voiceIdle); voiceIdle = setTimeout(() => voiceOn && toggleVoice(), 25000); };   // nobody talking: switch off
+  window.stVoice = (m) => {
+    const box = $("voice");
+    const noChat = () => { box.classList.add("on", "problem"); $("voiceText").textContent = "Open a chat first, then talk."; $("voiceHint").textContent = ""; voiceTimer = setTimeout(() => box.classList.remove("on"), 4000); };
+    clearTimeout(voiceTimer);
+    box.classList.remove("problem");
+    $("micBtn").classList.toggle("on", m.state === "listening" || m.state === "chunk");
+    $("micBtn").setAttribute("aria-pressed", m.state === "listening" || m.state === "chunk");
+    if (m.state === "chunk") {                           // you paused: what you said goes into the chat, and it keeps listening
+      voiceLast = ""; clearTimeout(voiceQuiet); voiceIdleSoon();
+      if (!typeVoice(m.text)) { toggleVoice(); return noChat(); }
+      $("voiceText").textContent = "Listening…";
+      return;
+    }
+    if (m.state === "listening" || m.state === "finishing") {
+      const was = voiceOn;
+      voiceOn = m.state === "listening";
+      box.classList.add("on");
+      $("voiceText").textContent = m.text || (voiceOn ? "Listening…" : "");
+      $("voiceHint").textContent = voiceOn ? "Pause and it is typed · click the mic to stop" : "Finishing…";
+      if (voiceOn && (!was || m.text !== voiceLast)) {
+        voiceLast = m.text; clearTimeout(voiceQuiet); voiceIdleSoon();
+        if (m.text) voiceQuiet = setTimeout(() => voiceOn && nativeVoice?.postMessage({ flush: true }), 1500);
+      }
+      if (!voiceOn) { clearTimeout(voiceQuiet); clearTimeout(voiceIdle); }
+      return;
+    }
+    voiceOn = false; voiceLast = ""; clearTimeout(voiceQuiet); clearTimeout(voiceIdle);
+    if (m.state === "error") {
+      box.classList.add("on", "problem");
+      $("voiceText").textContent = m.text; $("voiceHint").textContent = "";
+      voiceTimer = setTimeout(() => box.classList.remove("on"), 7000);
+      return;
+    }
+    box.classList.remove("on");
+    if (!typeVoice(m.text)) noChat();
+  };
+  window.addEventListener("keydown", (e) => {
+    if (voiceOn && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); nativeVoice?.postMessage({ cancel: true }); }
+  }, true);
+
+  // -------------------------------------------------------- design panel
+  // A panel beside the chat that shows what the chat is making: a page, an
+  // image, a video, a local or preview site, or a Figma file. Each chat keeps
+  // its own, and a file on this Mac refreshes by itself when it changes.
+  const design = {
+    open: store.get("st-design-open", false),
+    width: store.get("st-design-w", 0.45),
+    saved: store.get("st-design", {}),        // per chat: { src, size, follow }
+    items: [], itemsFor: null, shown: null,
+  };
+  const nativeDesign = window.webkit?.messageHandlers?.design;
+  if (nativeDesign) document.documentElement.classList.add("titlebtn");
+  const KIND = { page: "Page", image: "Image", video: "Video", pdf: "PDF", site: "Site", figma: "Figma" };
+  const curTerm = () => state.terms.find((t) => t.id === state.active);
+  const designKey = () => { const t = curTerm(); return t ? (t.session_id || t.id) : null; };
+  const designOf = (k) => design.saved[k] || (design.saved[k] = { src: "", size: 0, follow: true });
+  function saveDesign() {
+    const keys = Object.keys(design.saved);
+    if (keys.length > 300) for (const k of keys.slice(0, 60)) delete design.saved[k];
+    store.set("st-design", design.saved);
+  }
+  const itemLabel = (it) => it.kind === "site" || it.kind === "figma" ? it.name : it.value.split("/").slice(-2).join("/");
+
+  function figmaEmbed(u) {
+    if (u.hostname === "embed.figma.com") return u.href;
+    const m = u.pathname.match(/^\/(design|file|proto|board|slides)\/([^/]+)(\/[^/]*)?/);
+    if (!m) return null;
+    const e = new URL(`https://embed.figma.com/${m[1] === "file" ? "design" : m[1]}/${m[2]}${m[3] || ""}`);
+    for (const k of ["node-id", "page-id", "starting-point-node-id"]) if (u.searchParams.get(k)) e.searchParams.set(k, u.searchParams.get(k));
+    e.searchParams.set("embed-host", "session-terminal");
+    return e.href;
+  }
+  // Turns what was typed or found into something the panel can show.
+  const fromFileUrl = (src) => { if (!/^file:\/\//i.test(src)) return src; try { return decodeURIComponent(new URL(src).pathname); } catch (_) { return src.replace(/^file:\/\/(localhost)?/i, ""); } };
+  // A link clicked in the chat: a page, picture or video on this Mac, a local site or a
+  // preview site opens in the Design panel next to the chat. Everything else goes to the browser.
+  const DESIGN_HOSTS = /^(localhost|127\.0\.0\.1|\[::1\]|.+\.(netlify\.app|vercel\.app|pages\.dev|github\.io|figma\.com)|figma\.com)$/i;
+  async function openLink(uri) {
+    const outside = () => window.open(uri, "_blank", "noopener");
+    let src = null;
+    if (/^file:\/\//i.test(uri)) src = fromFileUrl(uri);
+    else { try { const u = new URL(uri); if (DESIGN_HOSTS.test(u.hostname) && !(u.port === location.port && /^(localhost|127\.0\.0\.1)$/.test(u.hostname))) src = uri; } catch (_) {} }
+    if (!src || !designKey()) return outside();
+    const res = await resolveSrc(src, curTerm()?.cwd).catch(() => null);
+    if (!res) return outside();
+    if (!design.open) { design.open = true; store.set("st-design-open", true); requestAnimationFrame(refit); }
+    pickDesign(res.path || src, false);
+  }
+  async function resolveSrc(src, cwd) {
+    src = fromFileUrl((src || "").trim());
+    if (!src) return null;
+    if (/^(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(src)) src = "http://" + src;
+    else if (!/^https?:\/\//i.test(src) && !/[\s~]/.test(src) && !src.startsWith("/") && !src.startsWith(".")
+      && /^[a-z0-9-]+(\.[a-z0-9-]+)+(\/|$)/i.test(src) && !/\.(html?|pdf|png|jpe?g|gif|webp|avif|svg|mp4|m4v|mov|webm)$/i.test(src)) src = "https://" + src;
+    if (/^https?:\/\//i.test(src)) {
+      let u; try { u = new URL(src); } catch (_) { return null; }
+      if (u.port === location.port && /^(localhost|127\.0\.0\.1)$/.test(u.hostname)) return null;   // never this app inside itself
+      if (/(^|\.)figma\.com$/.test(u.hostname)) { const e = figmaEmbed(u); return e ? { kind: "figma", url: e, out: src, label: "Figma" } : null; }
+      return { kind: "site", url: u.href, out: u.href, label: u.host + (u.pathname === "/" ? "" : u.pathname) };
+    }
+    const r = await api(`/api/preview?path=${encodeURIComponent(src)}&cwd=${encodeURIComponent(cwd || "")}`).catch(() => null);
+    if (!r?.ok) return null;
+    return { kind: r.kind, url: r.url, out: location.origin + r.url, path: r.path, stamp: r.stamp, label: r.path.split("/").pop() };
+  }
+  const withStamp = (r) => r.url + (r.path ? `?${r.kind === "page" ? "panel=1&" : ""}v=${r.stamp}` : "");
+
+  function designBar() {
+    const k = designKey(), d = k ? designOf(k) : null, r = design.shown?.res;
+    $("dName").textContent = r ? r.label : "Design";
+    if (document.activeElement !== $("dAddr")) $("dAddr").value = r ? (r.path ? shortPath(r.path) : r.out) : "";
+    $("dFollow").classList.toggle("on", !!d?.follow);
+    for (const b of $("dSize").children) b.classList.toggle("on", Number(b.dataset.w) === (d?.size || 0));
+    const framed = r && ["page", "site", "figma"].includes(r.kind);
+    $("dSize").style.display = !r || framed ? "" : "none";
+    const frame = $("dView").querySelector(".frame");
+    if (frame) { frame.classList.toggle("sized", framed && !!d?.size); frame.style.width = framed && d?.size ? d.size + "px" : ""; }
+  }
+  function designEmpty(problem) {
+    const t = curTerm();
+    const list = [...design.items].reverse().slice(0, 12);
+    $("dView").innerHTML = `<div class="dempty">` + (problem ? `<h2>Can't show that</h2><p>${esc(problem)}</p>`
+      : !t ? `<h2>Open a chat first</h2><p>The design shows next to the chat you are working in.</p>`
+      : `<h2>Nothing to show yet</h2><p>When this chat makes a page, an image or a video, or starts a site, it shows up here by itself.</p>`)
+      + (list.length ? `<div class="made">${list.map((it, i) => `<button data-item="${i}"><span>${esc(itemLabel(it))}</span><small>${KIND[it.kind]}</small></button>`).join("")}</div>` : "")
+      + (t ? `<p>You can also paste a file path, a link or a Figma link in the box above.</p>` : "") + `</div>`;
+    $("dView").querySelectorAll("[data-item]").forEach((b) => b.onclick = () => pickDesign(list[b.dataset.item].value));
+  }
+  async function showDesign(force) {
+    $("work").classList.toggle("with-design", design.open);
+    $("work").style.setProperty("--dw", design.width);
+    $("designBtn").classList.toggle("on", design.open);
+    $("designBtn").setAttribute("aria-pressed", design.open);
+    const has = !design.open && design.items.some((it) => !it.quiet);
+    $("designBtn").classList.toggle("has", has);
+    nativeDesign?.postMessage({ open: design.open, has });
+    if (!design.open) return;
+    const k = designKey(), t = curTerm(), d = k ? designOf(k) : null;
+    if (!d?.src) { design.shown = null; designEmpty(); return designBar(); }
+    const sig = k + "|" + d.src;
+    if (!force && design.shown?.sig === sig) return designBar();
+    design.shown = { sig, res: null };
+    const r = await resolveSrc(d.src, t?.cwd);
+    if (design.shown?.sig !== sig) return;               // you moved on while it loaded
+    if (!r) {                                            // say so, and keep what was there before
+      const bad = d.src; d.src = d.prev && d.prev !== bad ? d.prev : ""; d.prev = ""; saveDesign(); design.shown = null;
+      designEmpty(`“${bad}” is not a page, image, video, PDF or link this panel can open, or the file is gone.`); return designBar();
+    }
+    design.shown.res = r;
+    const view = $("dView");
+    view.innerHTML = "";
+    let el;
+    if (r.kind === "image") { el = document.createElement("img"); el.alt = r.label; el.src = withStamp(r); view.appendChild(el); }
+    else if (r.kind === "video") { el = document.createElement("video"); el.controls = true; el.playsInline = true; el.src = withStamp(r); view.appendChild(el); }
+    else {
+      const frame = document.createElement("div"); frame.className = "frame";
+      el = document.createElement("iframe");
+      el.title = r.label;
+      if (r.kind === "page") el.setAttribute("sandbox", "allow-scripts allow-forms allow-popups allow-modals allow-downloads");
+      else if (r.kind !== "pdf") el.allow = "fullscreen; clipboard-write";
+      el.src = withStamp(r);
+      frame.appendChild(el); view.appendChild(frame);
+    }
+    design.shown.el = el;
+    designBar();
+  }
+  function pickDesign(src, follow = false) {
+    const k = designKey(); if (!k) return;
+    const d = designOf(k); if (d.src !== src) d.prev = d.src; d.src = src; d.follow = follow; saveDesign(); showDesign(true);
+  }
+  function toggleDesign(open = !design.open) {
+    design.open = open; store.set("st-design-open", open);
+    showDesign(); loadArtifacts();
+    requestAnimationFrame(() => { refit(); if (!open) state.panes[state.active]?.term.focus(); });
+  }
+  // What the chat in front made. With Follow on, the panel moves to the newest one.
+  async function loadArtifacts() {
+    const t = curTerm(), k = designKey();
+    if (!t?.session_id) { if (design.itemsFor !== k) { design.items = []; design.itemsFor = k; showDesign(); } return; }
+    const data = await api("/api/artifacts?session=" + t.session_id).catch(() => null);
+    if (!data || designKey() !== k) return;
+    const changed = design.itemsFor !== k || JSON.stringify(data.items) !== JSON.stringify(design.items);
+    design.items = data.items; design.itemsFor = k;
+    const d = designOf(k), newest = [...data.items].reverse().find((it) => !it.quiet);
+    if (d.follow && newest && d.src !== newest.value) { d.src = newest.value; saveDesign(); return showDesign(true); }
+    if (changed) { if (design.open && !design.shown?.res) showDesign(true); else showDesign(); }
+  }
+  // A file on this Mac reloads when it changes, and keeps its place.
+  async function refreshDesign() {
+    const sh = design.shown, r = sh?.res;
+    if (!design.open || !r?.path || document.hidden) return;
+    const now = await api(`/api/preview?path=${encodeURIComponent(r.path)}`).catch(() => null);
+    if (design.shown !== sh || !now) return;
+    if (!now.ok) return showDesign(true);
+    if (now.stamp === r.stamp) return;
+    r.stamp = now.stamp;
+    if (r.kind === "video") {
+      const at = sh.el.currentTime, playing = !sh.el.paused;
+      sh.el.src = withStamp(r);
+      sh.el.addEventListener("loadedmetadata", () => { try { sh.el.currentTime = Math.min(at, sh.el.duration || at); } catch (_) {} if (playing) sh.el.play().catch(() => {}); }, { once: true });
+    } else sh.el.src = withStamp(r);
+  }
+  $("designBtn").onclick = () => toggleDesign();
+  window.stToggleDesign = () => toggleDesign();        // the Mac app's title bar button calls this
+  $("dClose").onclick = () => toggleDesign(false);
+  $("dReload").onclick = () => showDesign(true);
+  $("dOut").onclick = () => { const r = design.shown?.res; if (r) window.open(r.out, "_blank", "noopener"); };
+  $("dFollow").onclick = () => { const k = designKey(); if (!k) return; const d = designOf(k); d.follow = !d.follow; saveDesign(); designBar(); if (d.follow) loadArtifacts(); };
+  $("dSize").onclick = (e) => { const b = e.target.closest("button"), k = designKey(); if (!b || !k) return; designOf(k).size = Number(b.dataset.w); saveDesign(); designBar(); };
+  $("dAddr").addEventListener("keydown", (e) => {
+    e.stopPropagation();
+    if (e.key === "Enter" && e.target.value.trim()) { pickDesign(e.target.value.trim()); e.target.blur(); }
+    if (e.key === "Escape") { e.target.blur(); designBar(); }
+  });
+  $("dAddr").addEventListener("focus", (e) => e.target.select());
+  $("dPick").onclick = () => {
+    const r = $("dPick").getBoundingClientRect(), k = designKey(), d = k ? designOf(k) : null;
+    const list = [...design.items].reverse().slice(0, 15);
+    showMenu(r.left, r.bottom + 4, list.length
+      ? [{ heading: "From this chat, newest first" }, ...list.map((it) => ({ label: itemLabel(it), hint: KIND[it.kind], checked: d?.src === it.value, action: () => pickDesign(it.value) }))]
+      : [{ heading: "This chat has not made a page, image, video or site yet" }]);
+  };
+  $("divider").addEventListener("mousedown", (e) => {
+    e.preventDefault();
+    const work = $("work"), box = work.getBoundingClientRect();
+    work.classList.add("dragging");
+    const move = (ev) => { design.width = Math.min(0.78, Math.max(0.2, (box.right - ev.clientX - 5) / box.width)); work.style.setProperty("--dw", design.width); refit(); };
+    const up = () => { work.classList.remove("dragging"); removeEventListener("mousemove", move); removeEventListener("mouseup", up); store.set("st-design-w", design.width); refit(); };
+    addEventListener("mousemove", move); addEventListener("mouseup", up);
+  });
+  setInterval(refreshDesign, 1500);
+  setInterval(loadArtifacts, 4000);
+  showDesign();
 
   // -------------------------------------------------------------- events
   $("list").addEventListener("click", async (ev) => {

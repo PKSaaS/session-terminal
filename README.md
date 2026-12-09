@@ -52,6 +52,28 @@ chats keep going. Open it again and they are all still there.
   selected, and tabs from both can be open side by side.
 - **Pinned tabs.** Right-click a tab and choose "Pin tab" to shrink it to a
   small square at the far left.
+- **Design next to the chat.** The Design button (⌘⇧D) opens a panel beside
+  the terminal that shows what the chat is making: a page, picture, video or
+  PDF on your Mac, a local site such as `localhost:3000`, a preview site or a
+  Figma link. It refreshes by itself when the file changes, can show the page
+  at tablet or phone width and remembers what each chat was showing. Click a
+  file or localhost link in a chat and it opens there, not in your browser.
+- **Talk to it.** Click the microphone next to the prompt (⌘⇧M) and speak.
+  Pause and your words are typed into the chat, then it keeps listening. It
+  never presses Enter for you. Right-click the microphone to change the
+  language. Only in the Mac app, not in the browser version.
+- **Mark as unread.** Right-click a tab and choose "Mark as unread" to put the
+  ✋ back on it, so you remember to come back.
+- **Zoom.** ⌘+ and ⌘− make everything bigger or smaller, ⌘0 goes back to
+  normal. The app remembers your choice.
+- **Skills from GitHub.** The Skills button in the sidebar lets you browse the
+  skills people share on GitHub: from people you follow, repositories you
+  starred, anyone you add by name, or a search across all of GitHub. Read a
+  skill in full, then install it into your Claude skills folder with one
+  click, update or remove it later, or make an agent with it. Skills that come
+  with program files get a clear warning first. This needs the
+  [GitHub CLI](https://cli.github.com) (`gh`), signed in with `gh auth login`.
+  GitHub allows about 10 skill searches a minute.
 
 ## Install
 
@@ -117,8 +139,20 @@ You can also skip the app and run it in a browser window: `./start.sh`
 
 ## Privacy and security
 
-- Everything stays on your Mac. The server only listens on `127.0.0.1`, and
+- Your chats stay on your Mac. The server only listens on `127.0.0.1`, and
   every request must carry a random key stored in `~/.session-terminal/token`.
+- The Design panel shows files through its own random key. It only serves
+  pages, pictures, videos and PDFs from your home and temp folders, and never
+  hidden folders or files such as `.env` or `.ssh`.
+- Voice uses the speech recognition built into macOS. It runs on your Mac
+  when macOS supports that for your language. Otherwise macOS sends the audio
+  to Apple, as it does for dictation. The app keeps no recordings and no
+  text of what you said.
+- The Skills browser only reads from GitHub, through your own `gh` sign-in.
+  It never posts or changes anything there. Nothing is installed until you
+  press Install, and it never overwrites a skill you already had. A skill is
+  instructions, and sometimes programs, that Claude follows with your access
+  to your files, so install only from people you trust.
 - It only reads your chat files. Pins, names, groups and a small title cache live in
   `~/.session-terminal/`.
 - Quitting the app asks before it ends running sessions, then stops the server.
