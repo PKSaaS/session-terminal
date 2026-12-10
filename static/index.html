@@ -654,7 +654,7 @@
 
     function drawSources() {
       let html = `<form id="ghAdd"><input name="id" placeholder="Paste a GitHub link, then Enter" spellcheck="false" autocomplete="off" aria-label="Add a GitHub person or repository"></form>
-        <form id="ghFind"><input name="q" placeholder="Search all of GitHub" spellcheck="false" autocomplete="off" aria-label="Search GitHub for skill repositories"></form>
+        <form id="ghFind"><input name="q" placeholder="Search GitHub, or paste a link" spellcheck="false" autocomplete="off" aria-label="Search GitHub for skill repositories"></form>
         <div class="note limit"><b>Good to know:</b> GitHub allows about 10 skill searches a minute. If you click through many people quickly, wait a minute and try again. Results are kept for 10 minutes.</div><div id="ghMsg"></div>`;
       const row = (s, extra = "") => `<button class="it${st.source === s.id ? " on" : ""}" data-src="${esc(s.id)}">${av(s)}<div><b>${esc(s.id)}</b>${s.title ? `<small>${esc(s.title)}</small>` : ""}</div>${extra}</button>`;
       if (st.found.length) html += `<h3>Found on GitHub</h3>` + st.found.map((s) => row(s, `<small>★ ${s.stars >= 1000 ? Math.round(s.stars / 100) / 10 + "k" : s.stars}</small>`)).join("");
@@ -669,14 +669,19 @@
         q("ghMsg").innerHTML = `<div class="note">Adding…</div>`;
         const d = await post("/api/gh/source", { id, add: true }).catch(() => null);
         if (!d?.ok) { q("ghMsg").innerHTML = `<div class="note bad">${esc(d?.error || "Could not add that.")}</div>`; return; }
-        await loadSources(); pick(d.id);
+        await loadSources(); await pick(d.id);
+        // a link to one skill's folder or its SKILL.md opens that skill
+        const deep = id.split(/[?#]/)[0].match(/github\.com\/[^/]+\/[^/]+\/(?:tree|blob)\/[^/]+\/(.+?)\/?$/i);
+        const path = deep && deep[1].replace(/\/SKILL\.md$/i, "");
+        const hit = path && st.skills.find((s) => s.path === path);
+        if (hit) show(hit.repo, hit.path); else if (st.skills.length === 1) show(st.skills[0].repo, st.skills[0].path);
       };
       // a GitHub link or owner/repo is a thing to add, whichever of the two fields it lands in
-      const isLink = (v) => /github\.com\//i.test(v) || /^@?[\w.-]+\/[\w.-]+\/?$/.test(v);
+      const isLink = (v) => /github\.com[\/:]/i.test(v) || /^@?[\w.-]+\/[\w.-]+\/?$/.test(v);
       q("ghAdd").onsubmit = (e) => { e.preventDefault(); const id = e.target.id.value.trim(); if (id) addSource(id); };
       for (const f of ["ghAdd", "ghFind"]) q(f).querySelector("input").addEventListener("paste", (e) => {
         const v = (e.clipboardData?.getData("text") || "").trim();
-        if (/github\.com\/[\w.-]+/i.test(v) && !/\s/.test(v)) { e.preventDefault(); e.target.value = v; addSource(v); }
+        if (/github\.com[\/:][\w.-]+/i.test(v) && !/\s/.test(v)) { e.preventDefault(); e.target.value = v; addSource(v); }
       });
       q("ghFind").onsubmit = async (e) => {
         e.preventDefault();

@@ -1203,9 +1203,10 @@ def gh_skill_remove(name):
 
 
 def gh_source_change(name, add):
-    name = (name or "").strip().strip("/")
-    name = re.sub(r"^(https?://)?(www\.)?github\.com/", "", name, flags=re.I).lstrip("@")
+    name = re.split(r"[?#\s]", (name or "").strip(), maxsplit=1)[0].strip("/")      # no ?tab=, #readme
+    name = re.sub(r"^(git@github\.com:|(https?://)?(www\.)?github\.com/)", "", name, flags=re.I).lstrip("@")
     name = "/".join(name.split("/")[:2])
+    name = re.sub(r"\.git$", "", name, flags=re.I)
     if not (GH_NAME.match(name) or GH_REPO.match(name)):
         raise GhError("Type a GitHub name, like octocat, or a repository, like octocat/hello.")
     have = [x for x in gh_extra() if x.lower() != name.lower()]
