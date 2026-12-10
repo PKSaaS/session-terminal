@@ -3,7 +3,7 @@
 # Needs only the Xcode Command Line Tools (xcode-select --install).
 set -euo pipefail
 cd "${0:A:h}"
-VERSION="${VERSION:-0.4.5}"
+VERSION="${VERSION:-0.4.6}"
 APP="dist/Session Terminal.app"
 rm -rf build dist && mkdir -p build "$APP/Contents/MacOS" "$APP/Contents/Resources/app"
 

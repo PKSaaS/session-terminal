@@ -1049,21 +1049,48 @@ def gh_discover(words):
                                    "avatar": (r.get("owner") or {}).get("avatar_url", "")} for r in data.get("items", [])]}
 
 
+def gh_tree_skills(repo):
+    """SKILL.md files of one repository, read from its file list. GitHub's code search
+    learns about a new repository hours or days late; the file list is always current."""
+    try:
+        data = gh(f"repos/{repo}/git/trees/HEAD", {"recursive": "1"}, ttl=120)
+    except GhError as exc:
+        if str(exc) in ("no-gh", "no-login") or "slow down" in str(exc):
+            raise
+        return [], False                       # empty or unreadable repository: nothing to show
+    paths = [t["path"] for t in data.get("tree", []) if t.get("type") == "blob"]
+    return paths, bool(data.get("truncated"))
+
+
 def gh_skills(source):
     """The skills one person or one repository publishes."""
+    more = False
     if GH_REPO.match(source):
-        scope = f"repo:{source}"
+        fork = bool(gh(f"repos/{source}", ttl=3600).get("fork"))
+        paths, more = gh_tree_skills(source)
+        hits = [(source, p, fork) for p in paths]
     elif GH_NAME.match(source):
-        scope = f"user:{source}"
+        data = gh("search/code", {"q": f"filename:SKILL.md user:{source}", "per_page": 100})
+        more = data.get("total_count", 0) > 100
+        hits = [(it["repository"]["full_name"], it["path"], bool(it["repository"].get("fork"))) for it in data.get("items", [])]
+        # repositories pushed in the last two weeks may not be in the search yet: read them directly
+        seen = {h[0].lower() for h in hits}
+        try:
+            repos = gh(f"users/{source}/repos", {"sort": "pushed", "per_page": 10, "type": "owner"}, ttl=300)
+        except GhError:
+            repos = []
+        fresh = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 14 * 86400))
+        for r in [r for r in repos if (r.get("pushed_at") or "") > fresh and r["full_name"].lower() not in seen][:5]:
+            paths, cut = gh_tree_skills(r["full_name"])
+            more = more or cut
+            hits += [(r["full_name"], p, bool(r.get("fork"))) for p in paths]
     else:
         raise GhError("That is not a GitHub name.")
-    data = gh("search/code", {"q": f"filename:SKILL.md {scope}", "per_page": 100})
     found, hidden = {}, 0
-    for it in data.get("items", []):
-        path, repo = it["path"], it["repository"]["full_name"]
+    for repo, path, fork in hits:
         if os.path.basename(path) != "SKILL.md" or "/" not in path:
             continue
-        if GH_VENDORED.search(path) or it["repository"].get("fork"):
+        if GH_VENDORED.search(path) or fork:
             hidden += 1
             continue
         folder = os.path.dirname(path)
@@ -1078,7 +1105,7 @@ def gh_skills(source):
     mine = installed_skills()
     for it in items:
         it["installed"] = mine.get(it["name"])
-    return {"ok": True, "skills": items, "hidden": hidden, "more": data.get("total_count", 0) > 100}
+    return {"ok": True, "skills": items, "hidden": hidden, "more": more}
 
 
 def installed_skills():
