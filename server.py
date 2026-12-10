@@ -1161,7 +1161,7 @@ def gh_skill_show(repo, folder):
             "installed": installed_skills().get(name), "url": f"https://github.com/{repo}/tree/HEAD/{quote(folder)}"}
 
 
-def gh_skill_install(repo, folder):
+def gh_skill_install(repo, folder, replace=False):
     files, sha, _ = gh_skill_files(repo, folder)
     name = os.path.basename(folder)
     if not SKILL_DIR_NAME.match(name):
@@ -1172,8 +1172,12 @@ def gh_skill_install(repo, folder):
     dest = root / name
     mine = {k.lower(): (k, v) for k, v in installed_skills().items()}
     had_name, have = mine.get(name.lower(), (name, None))
+    keep = None
     if have and (have.get("by") != "app" or had_name != name):
-        raise GhError(f"You already have a skill called {had_name}. It was not touched.")
+        # a copy the user put there themselves: replaced only when they ask, and kept aside
+        if not replace or had_name != name or dest.is_symlink():
+            raise GhError(f"You already have a skill called {had_name}. It was not touched.")
+        keep = root / ".trash" / f"{name}-{time.strftime('%Y%m%d-%H%M%S')}"
     root.mkdir(parents=True, exist_ok=True)
     tmp = root / f".{name}.installing-{secrets.token_hex(4)}"
     try:
@@ -1185,13 +1189,16 @@ def gh_skill_install(repo, folder):
             out.parent.mkdir(parents=True, exist_ok=True)
             out.write_bytes(data)                   # plain files, never marked as programs
         (tmp / GH_MARK).write_text(json.dumps({"repo": repo, "path": folder, "tree": sha, "installed": int(time.time())}))
-        if dest.exists():
+        if keep:
+            keep.parent.mkdir(parents=True, exist_ok=True)
+            dest.rename(keep)
+        elif dest.exists():
             shutil.rmtree(dest)
         tmp.rename(dest)
     finally:
         if tmp.exists():
             shutil.rmtree(tmp, ignore_errors=True)
-    return {"ok": True, "name": name, "files": len(files)}
+    return {"ok": True, "name": name, "files": len(files), "kept": str(keep) if keep else ""}
 
 
 def gh_skill_remove(name):
@@ -1502,7 +1509,7 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             return self.reply(400, {"error": "bad json"})
         if url.path == "/api/gh/install":
-            return self.reply(*gh_answer(lambda: gh_skill_install(str(body.get("repo", "")), str(body.get("path", "")))))
+            return self.reply(*gh_answer(lambda: gh_skill_install(str(body.get("repo", "")), str(body.get("path", "")), body.get("replace") is True)))
         if url.path == "/api/gh/remove":
             return self.reply(*gh_answer(lambda: gh_skill_remove(str(body.get("name", "")))))
         if url.path == "/api/gh/source":

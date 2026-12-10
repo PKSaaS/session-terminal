@@ -735,7 +735,7 @@
       box.innerHTML = `<h2>${esc(d.name)}</h2>
         <div class="from">From <a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(repo)}</a> · ${d.files.length} file${d.files.length === 1 ? "" : "s"} · ${Math.max(1, Math.round(d.bytes / 1024))} KB</div>
         <div class="acts">${mine ? `<button class="btn" data-act="install">Update</button><button class="btn" data-act="remove">Remove</button><button class="btn primary" data-act="chat">Start a chat with it</button><button class="btn primary" data-act="agent">Make an agent with it</button><span>Installed. In any new chat you can also type /${esc(d.name)}.</span>`
-          : clash ? `<span>You already have a skill called ${esc(d.name)}. Installing from here would not touch it, so it is switched off.</span>`
+          : clash ? `<button class="btn primary" data-act="chat">Start a chat with it</button><button class="btn primary" data-act="agent">Make an agent with it</button><button class="btn" data-act="replace">Replace with this version</button><span>You already have a skill called ${esc(d.name)} on this Mac, so you can use it right away. It was not installed from here. Replacing it keeps your old copy in the skills folder under .trash.</span>`
           : d.too_big ? `<span>This skill is too big to install from here.</span>` : `<button class="btn primary" data-act="install">Install</button><span>Copies it into your Claude skills folder.</span>`}</div>
         ${d.scripts.length ? `<div class="warn"><b>This skill comes with ${d.scripts.length} program file${d.scripts.length === 1 ? "" : "s"}.</b> Claude may run them on your Mac when it uses the skill, with your access to your files. Install it only if you trust ${esc(repo.split("/")[0])}.<br>${d.scripts.slice(0, 12).map((f) => `<code>${esc(f)}</code>`).join(", ")}${d.scripts.length > 12 ? " and more" : ""}</div>`
           : `<div class="files">No program files. A skill is still instructions that Claude follows, so read it before installing.</div>`}
@@ -747,9 +747,10 @@
         const act = b.dataset.act;
         if (act === "agent") { close(); if (state.view !== "agents") setView("agents"); return agentEditor(null, { name: d.name, skill: d.name }); }
         if (act === "chat") { close(); return runAgent({ name: d.name, skill: d.name, prompt: "", cwd: "", tool: "claude" }, ""); }
+        if (act === "replace" && !b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Click again to replace"; return; }
         b.disabled = true; b.textContent = act === "remove" ? "Removing…" : "Installing…";
-        const r = await post(act === "remove" ? "/api/gh/remove" : "/api/gh/install", act === "remove" ? { name: d.name } : { repo, path }).catch(() => null);
-        if (!r?.ok) { b.disabled = false; b.textContent = act === "remove" ? "Remove" : "Install"; b.insertAdjacentHTML("afterend", `<span class="note bad">${esc(r?.error || "That did not work.")}</span>`); return; }
+        const r = await post(act === "remove" ? "/api/gh/remove" : "/api/gh/install", act === "remove" ? { name: d.name } : { repo, path, replace: act === "replace" }).catch(() => null);
+        if (!r?.ok) { b.disabled = false; b.textContent = act === "remove" ? "Remove" : act === "replace" ? "Replace with this version" : "Install"; b.insertAdjacentHTML("afterend", `<span class="note bad">${esc(r?.error || "That did not work.")}</span>`); return; }
         const s = st.skills?.find((x) => x.repo === repo && x.path === path);
         if (s) s.installed = act === "remove" ? null : { by: "app", repo, path };
         show(repo, path);
