@@ -77,6 +77,11 @@ chats keep going. Open it again and they are all still there.
   page still show and you can sign in to them there. A site running on your
   own computer (localhost) that refuses the same way is passed through the
   app, which only talks to your own computer for this.
+- **Files and screenshots into the chat.** Click the paperclip under the
+  microphone to pick files in Finder, or drag a file from Finder onto a
+  chat. Its location is typed into the prompt, so Claude can open it.
+  Paste a screenshot with ⌘V and it is kept in a private folder on your
+  computer for a week, and its location is typed in the same way.
 - **Skills from GitHub.** The Skills button in the sidebar lets you browse the
   skills people share on GitHub: from people you follow, repositories you
   starred, anyone you add by name, or a search across all of GitHub. Read a

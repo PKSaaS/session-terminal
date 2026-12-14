@@ -41,6 +41,9 @@ PROJECTS = Path(os.environ.get("CLAUDE_PROJECTS_DIR") or PROJECTS)
 SHELL = os.environ.get("SHELL") or "/bin/zsh"
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 SCROLLBACK_BYTES = 2 * 1024 * 1024
+ATTACH_DIR = STATE / "attachments"          # pictures and files pasted or dropped into a chat that have no path of their own
+ATTACH_MAX = 30 * 1024 * 1024
+ATTACH_KEEP = 7 * 86400                     # they are thrown away after a week
 HEAD_BYTES = 2 * 1024 * 1024
 TAIL_CHUNK = 1024 * 1024
 TAIL_MAX = 32 * 1024 * 1024
@@ -169,6 +172,31 @@ def clean_groups(raw):
             "sessions": chats,
         })
     return groups[:50]
+
+
+def sweep_attachments():
+    try:
+        for f in ATTACH_DIR.iterdir():
+            if f.is_file() and time.time() - f.stat().st_mtime > ATTACH_KEEP:
+                f.unlink()
+    except OSError:
+        pass
+
+
+def save_attachment(name, data):
+    """Keep a pasted picture or dropped file in a folder only this user can read, and say where it is."""
+    ATTACH_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+    os.chmod(ATTACH_DIR, 0o700)
+    sweep_attachments()
+    base = os.path.basename(str(name).replace("\\", "/")).strip() or "file"
+    stem, ext = os.path.splitext(base)
+    stem = re.sub(r"[^A-Za-z0-9._-]+", "-", stem).strip("-.")[:60] or "file"
+    ext = re.sub(r"[^A-Za-z0-9.]+", "", ext)[:12]
+    path = ATTACH_DIR / f"{time.strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(3)}-{stem}{ext}"
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "wb") as f:
+        f.write(data)
+    return str(path)
 
 
 def write_private(path, text):
@@ -1504,6 +1532,20 @@ class Handler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         if not self.authed():
             return self.reply(403, {"error": "forbidden"})
+        if url.path == "/api/attach":            # the bytes of a pasted picture or a dropped file, not JSON
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                n = 0
+            if n <= 0:
+                return self.reply(400, {"error": "Nothing to attach."})
+            if n > ATTACH_MAX:
+                return self.reply(413, {"error": "That is over 30 MB. Drag it in from Finder so only its location is passed on."})
+            name = parse_qs(url.query).get("name", ["file"])[0]
+            try:
+                return self.reply(200, {"path": save_attachment(name, self.rfile.read(n))})
+            except OSError as exc:
+                return self.reply(500, {"error": f"Could not keep the file: {exc}"})
         try:
             body = self.body()
         except ValueError:

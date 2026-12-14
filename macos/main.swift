@@ -76,6 +76,19 @@ final class SiteView: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 }
 
+/// The window's page. A file dropped on it from Finder is passed on as its location, not as a copy.
+final class DropWebView: WKWebView {
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        let urls = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        let paths = urls.map { $0.path }.filter { $0.hasPrefix("/") }
+        guard !paths.isEmpty, let data = try? JSONSerialization.data(withJSONObject: paths),
+              let json = String(data: data, encoding: .utf8) else { return super.performDragOperation(sender) }
+        evaluateJavaScript("window.stDropPaths && window.stDropPaths(\(json))", completionHandler: nil)
+        window?.makeFirstResponder(self)
+        return true
+    }
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler {
     var window: NSWindow!
     var webView: WKWebView!
@@ -217,9 +230,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
             site.view.isHidden = false
             return
         }
+        if message.name == "attach" {            // the paperclip: pick files in Finder, their locations go into the chat
+            let panel = NSOpenPanel()
+            panel.canChooseFiles = true
+            panel.canChooseDirectories = true
+            panel.allowsMultipleSelection = true
+            panel.prompt = "Add to chat"
+            panel.beginSheetModal(for: window) { [weak self] result in
+                guard result == .OK, let self = self else { return }
+                let paths = panel.urls.map { $0.path }
+                guard let data = try? JSONSerialization.data(withJSONObject: paths), let json = String(data: data, encoding: .utf8) else { return }
+                self.webView.evaluateJavaScript("window.stDropPaths && window.stDropPaths(\(json))", completionHandler: nil)
+                self.window.makeFirstResponder(self.webView)
+            }
+            return
+        }
         if message.name == "voice" {
             if let code = body["language"] as? String, !code.isEmpty { voiceLanguage = code }   // chosen on the page
-            if (body["cancel"] as? Bool) == true { stopVoice(cancel: true) } else if (body["flush"] as? Bool) == true { flushVoice() } else if (body["toggle"] as? Bool) == true { toggleVoice() }
+            if (body["cancel"] as? Bool) == true { stopVoice(cancel: true) } else if (body["stop"] as? Bool) == true { stopVoice(cancel: false) } else if (body["flush"] as? Bool) == true { flushVoice() } else if (body["toggle"] as? Bool) == true { toggleVoice() }
             return
         }
         if message.name == "theme" {             // the page chose light or dark: the window frame follows
@@ -440,7 +468,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
         config.userContentController.add(self, name: "theme")
         config.userContentController.add(self, name: "site")
         config.userContentController.add(self, name: "voice")
-        webView = WKWebView(frame: .zero, configuration: config)
+        config.userContentController.add(self, name: "attach")
+        webView = DropWebView(frame: .zero, configuration: config)
         let savedZoom = Double(ProcessInfo.processInfo.environment["SESSION_TERMINAL_ZOOM"] ?? "") ?? UserDefaults.standard.double(forKey: "pageZoom")
         if savedZoom >= 0.7 && savedZoom <= 2.0 { webView.pageZoom = CGFloat(savedZoom) }
         webView.uiDelegate = self

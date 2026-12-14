@@ -372,6 +372,10 @@
   /* placed on the status line under the prompt, right after the model name */
   .micbtn.inline { right: auto; bottom: auto; width: 34px; height: 34px; box-shadow: none; opacity: .95; }
   .micbtn svg { width: 21px; height: 24px; }
+  .micbtn.clipbtn { bottom: 58px; }
+  .micbtn.clipbtn svg { width: 18px; height: 18px; }
+  .micbtn.clipbtn.under { width: 24px; height: 24px; }
+  .micbtn.clipbtn.under svg { width: 14px; height: 14px; }
   .voice.inline { right: auto; bottom: auto; }
   .micbtn:hover { opacity: 1; background: #344049; }
   .micbtn.on { opacity: 1; background: #e5484d; border-color: #e5484d; color: #fff; animation: micpulse 1.4s ease-out infinite; }
@@ -437,6 +441,10 @@
       <button class="micbtn" id="micBtn" title="Talk instead of typing (⌘⇧M). Right-click to change the language." aria-label="Talk instead of typing" aria-pressed="false">
         <svg width="16" height="18" viewBox="0 0 16 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="5" y="1" width="6" height="10" rx="3" fill="currentColor" stroke="none"/><path d="M2 8.5a6 6 0 0 0 12 0M8 14.5V17"/></svg>
       </button>
+      <button class="micbtn clipbtn" id="clipBtn" title="Add a file or picture to the chat. You can also drop it on the chat or paste a screenshot with ⌘V." aria-label="Add a file or picture to the chat">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 11.5l-8.4 8.4a5.2 5.2 0 0 1-7.4-7.4l8.6-8.6a3.5 3.5 0 0 1 5 5l-8.6 8.5a1.8 1.8 0 0 1-2.5-2.5l7.9-7.9"/></svg>
+      </button>
+      <input type="file" id="clipPick" multiple hidden>
       <div class="voice" id="voice" role="status"><i></i><span id="voiceText"></span><small id="voiceHint"></small></div>
       <div class="welcome" id="welcome"><div>
         <h1>Pick a chat to reopen it</h1>
@@ -1355,6 +1363,48 @@
     };
   }
 
+  // -- pictures and files into the chat: drop them on it or paste them, and their location is typed into the prompt
+  const shellPath = (p) => p.replace(/[^A-Za-z0-9_\/.,:@%+=-]/g, (c) => "\\" + c);     // spaces and the like, the way a terminal writes a dragged file
+  function typePaths(paths) {
+    const pane = state.panes[state.active];
+    paths = (paths || []).filter((p) => typeof p === "string" && p.startsWith("/"));
+    if (!paths.length) return;
+    if (!pane) return notice("Open a chat first, then drop the file on it.");
+    pane.term.paste(paths.map(shellPath).join(" ") + " ");
+    pane.term.focus();
+  }
+  window.stDropPaths = typePaths;                       // the Mac app calls this with the real locations of dropped files
+  async function attachFiles(files) {
+    if (!state.panes[state.active]) return notice("Open a chat first, then drop the file on it.");
+    const paths = [];
+    for (const f of files) {
+      try {
+        if (f.size > 30 * 1024 * 1024) throw new Error("it is over 30 MB");
+        const stamp = new Date().toTimeString().slice(0, 8).replace(/:/g, "");
+        const name = f.name && f.name !== "image.png" ? f.name : `screenshot-${stamp}.${(f.type.split("/")[1] || "png").replace("jpeg", "jpg")}`;
+        const res = await fetch("/api/attach?name=" + encodeURIComponent(name), { method: "POST", headers: { "X-Token": TOKEN, "Content-Type": "application/octet-stream" }, body: f });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || res.statusText);
+        paths.push(data.path);
+      } catch (e) { notice(`Could not attach ${f.name || "the picture"}: ${e.message}`); }
+    }
+    typePaths(paths);
+  }
+  window.stAttach = attachFiles;                        // for the app's self test
+  const hasFiles = (dt) => !!dt && [...(dt.types || [])].includes("Files");
+  $("stage").addEventListener("dragover", (e) => { if (hasFiles(e.dataTransfer)) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; } });
+  $("stage").addEventListener("drop", (e) => {
+    if (!hasFiles(e.dataTransfer)) return;
+    e.preventDefault(); e.stopPropagation();
+    attachFiles([...e.dataTransfer.files]);
+  });
+  $("stage").addEventListener("paste", (e) => {         // before the terminal sees it: a picture or file on the clipboard, with no text
+    const cd = e.clipboardData;
+    if (!cd || !cd.files || !cd.files.length || cd.getData("text/plain")) return;
+    e.preventDefault(); e.stopPropagation();
+    attachFiles([...cd.files]);
+  }, true);
+
   function refit() { const p = state.panes[state.active]; if (p) try { p.fit.fit(); } catch (_) {} }
 
   function activate(id) {
@@ -1538,13 +1588,15 @@
   let voiceOn = false, voiceTimer;
   const VOICE_LANGS = [["English (US)", "en-US"], ["English (UK)", "en-GB"], ["Polski", "pl-PL"], ["Deutsch", "de-DE"]];
   const voiceLang = () => store.get("st-voice-lang", "en-US");
-  const toggleVoice = () => nativeVoice?.postMessage({ toggle: true, language: voiceLang() });
+  const toggleVoice = () => nativeVoice?.postMessage({ toggle: true, language: voiceLang() });     // only the microphone button or its shortcut does this
+  // Switching off by itself must never be able to switch it on: "stop" only ever stops. (An older app only knows "toggle".)
+  const stopVoice = () => window.webkit?.messageHandlers?.attach ? nativeVoice?.postMessage({ stop: true }) : (voiceOn && toggleVoice());
   const micReady = () => { $("micBtn").classList.toggle("ready", !!nativeVoice && !!state.active); placeMic(); };
   // The button sits on Claude's status line at the bottom left, just after the
   // model name. When that line is not on screen it waits in the corner.
   function placeMic() {
     const b = $("micBtn"), box = $("voice"), pane = state.panes[state.active];
-    if (!pane || !b.classList.contains("ready")) return;
+    if (!pane) return $("clipBtn").classList.remove("ready");
     const term = pane.term, buf = term.buffer.active, screen = pane.el.querySelector(".xterm-screen");
     // on the left edge, in front of the status line that starts with the model name; else in front of the last line
     let row = -1;
@@ -1560,10 +1612,25 @@
     // centred between that line and the one under it, so it never touches the prompt above
     const top = !inline ? 0 : row >= 0 ? sc.top - st.top + (row + 1) * ch - 17 : sc.bottom - st.top - 36;
     b.classList.toggle("inline", inline); box.classList.toggle("inline", inline);
-    b.style.left = inline ? "2px" : ""; b.style.top = inline ? Math.min(top, st.height - 38) + "px" : "";
-    box.style.left = inline ? "44px" : ""; box.style.top = inline ? Math.max(6, Math.min(top, st.height - 38) - 3) + "px" : "";
+    // the paperclip sits right under the microphone; where the chat ends too soon for that, the pair moves up just enough
+    const c = $("clipBtn"), mic = b.classList.contains("ready");
+    let micTop = Math.min(top, st.height - 38), clipTop = micTop;
+    if (inline && mic) { clipTop = Math.min(micTop + 35, st.height - 28); micTop = Math.min(micTop, clipTop - 35); }
+    b.style.left = inline ? "2px" : ""; b.style.top = inline ? micTop + "px" : "";
+    box.style.left = inline ? "44px" : ""; box.style.top = inline ? Math.max(6, micTop - 3) + "px" : "";
     box.style.maxWidth = "";
+    c.classList.add("ready"); c.classList.toggle("inline", inline); c.classList.toggle("under", inline && mic);
+    c.style.top = inline ? clipTop + "px" : ""; c.style.left = inline ? (mic ? "7px" : "2px") : "";
+    c.style.bottom = inline ? "" : (mic ? "58px" : "16px");
   }
+  const nativeAttach = window.webkit?.messageHandlers?.attach;
+  $("clipBtn").addEventListener("mousedown", (e) => e.preventDefault());    // keep the cursor where you were typing
+  $("clipBtn").onclick = () => {
+    if (!state.panes[state.active]) return notice("Open a chat first.");
+    if (nativeAttach) nativeAttach.postMessage({});       // the Mac app opens Finder's picker and passes on the real locations
+    else $("clipPick").click();
+  };
+  $("clipPick").onchange = (e) => { const f = [...e.target.files]; e.target.value = ""; if (f.length) attachFiles(f); };
   setInterval(placeMic, 400);
   $("micBtn").onclick = toggleVoice;
   $("micBtn").addEventListener("mousedown", (e) => e.preventDefault());     // keep the cursor where you were typing
@@ -1588,7 +1655,7 @@
     return true;
   }
   let voiceLast = "", voiceQuiet, voiceIdle;
-  const voiceIdleSoon = () => { clearTimeout(voiceIdle); voiceIdle = setTimeout(() => voiceOn && toggleVoice(), 25000); };   // nobody talking: switch off
+  const voiceIdleSoon = () => { clearTimeout(voiceIdle); voiceIdle = setTimeout(stopVoice, 25000); };   // nobody talking: switch off
   window.stVoice = (m) => {
     const box = $("voice");
     const noChat = () => { box.classList.add("on", "problem"); $("voiceText").textContent = "Open a chat first, then talk."; $("voiceHint").textContent = ""; voiceTimer = setTimeout(() => box.classList.remove("on"), 4000); };
@@ -1598,7 +1665,7 @@
     $("micBtn").setAttribute("aria-pressed", m.state === "listening" || m.state === "chunk");
     if (m.state === "chunk") {                           // you paused: what you said goes into the chat, and it keeps listening
       voiceLast = ""; clearTimeout(voiceQuiet); voiceIdleSoon();
-      if (!typeVoice(m.text)) { toggleVoice(); return noChat(); }
+      if (!typeVoice(m.text)) { stopVoice(); return noChat(); }
       $("voiceText").textContent = "Listening…";
       return;
     }
