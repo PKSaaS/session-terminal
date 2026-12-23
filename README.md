@@ -1,12 +1,42 @@
 # Session Terminal
 
-A Mac terminal app with a sidebar of every Claude Code chat you have ever had.
+**The easy way to run AI agents on your Mac. No terminal skills needed.**
 
-If you work in Claude Code all day, you end up with a pile of terminal tabs and
-no idea which one holds which conversation. Session Terminal lists all your past
-chats on the left, with the title Claude gave each one. Click a chat and it
-reopens on the right, in its own folder. Close the window and your running
-chats keep going. Open it again and they are all still there.
+![Session Terminal with a list of chats on the left and one chat open](docs/chats.png)
+
+Claude Code and Codex are AI agents that can write, sort files, draft emails
+and build pages for you. They normally live in a terminal: a black
+window where you type commands and have to remember which tab holds which
+conversation. That stops many people before they start.
+
+Session Terminal puts a friendly Mac window around them:
+
+- **All your chats in one list**, with readable titles, newest first. Click
+  one and it opens again exactly where you left it.
+- **Tabs like in a browser**, with groups and colours for work that belongs
+  together.
+- **Agents you start with one click**: save a name and standing instructions
+  once, then just type what it should do.
+- **Talk instead of typing**, drop in files and screenshots, and see when an
+  agent is done or waiting for you.
+- **Nothing to remember.** No commands, no folders to navigate, no lost tabs.
+
+### See what the agent is making
+
+Ask for a page, a picture or a document and it shows up next to the chat,
+and refreshes by itself as the agent changes it.
+
+![A chat on the left and the page it made on the right](docs/design.png)
+
+### Light, dark or your own colours
+
+![The same window in light colours](docs/light.png)
+
+The pictures show made-up sample chats. Session Terminal is free and open
+source. It needs [Claude Code](https://claude.com/claude-code) or Codex
+installed on your Mac. Your chats stay on your computer.
+
+[**Download for Mac**](../../releases/latest)
 
 ## Features
 
