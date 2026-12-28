@@ -355,6 +355,24 @@
   .dview .nsite { flex: 1; display: grid; place-items: center; color: var(--faint); font-size: 12px; background: var(--ink); }
   .dview iframe { flex: 1; width: 100%; height: 100%; border: 0; background: #fff; }
   .dview img, .dview video { max-width: 100%; max-height: 100%; margin: auto; object-fit: contain; }
+  .ftree { flex: 1; min-width: 0; align-self: flex-start; padding: 8px 6px 20px; font-size: 13px; }
+  .ftree button { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; padding: 3px 8px; border-radius: 6px; color: var(--text); white-space: nowrap; }
+  .ftree button:hover { background: var(--raise); }
+  .ftree button i { flex: none; width: 10px; font-style: normal; color: var(--faint); font-size: 10px; }
+  .ftree button span { overflow: hidden; text-overflow: ellipsis; }
+  .ftree button.dir span { font-weight: 600; }
+  .ftree button.dot span { color: var(--muted); }
+  .ftree .fnote { padding: 3px 8px; color: var(--faint); font-size: 12px; }
+  .fedit { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--ink); }
+  .fedit .fhead { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-bottom: 1px solid var(--line); flex: none; font-size: 12px; }
+  .fedit .fhead b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--text); }
+  .fedit .fhead em { margin-left: auto; font-style: normal; color: var(--muted); white-space: nowrap; }
+  .fedit .fhead em.bad { color: var(--red, #e5534b); }
+  .fedit .fhead button { flex: none; height: 24px; padding: 0 9px; border-radius: 6px; color: var(--muted); white-space: nowrap; }
+  .fedit .fhead button:hover { background: var(--raise); color: var(--text); }
+  .fedit .fhead button.primary { background: var(--raise-2); color: var(--text); }
+  .fedit textarea { flex: 1; min-height: 0; width: 100%; resize: none; border: 0; outline: 0; padding: 12px 14px; background: transparent; color: var(--text);
+    font: 12.5px/1.55 ui-monospace, "SF Mono", Menlo, monospace; tab-size: 2; white-space: pre; overflow: auto; }
   .dempty { margin: auto; max-width: 360px; padding: 24px; color: var(--muted); line-height: 1.5; }
   .dempty h2 { font-size: 16px; font-weight: 650; color: var(--text); margin: 0 0 8px; }
   .dempty p { margin: 0 0 10px; }
@@ -461,6 +479,7 @@
     <div class="divider" id="divider" title="Drag to resize"></div>
     <section class="design" id="design" aria-label="Design">
       <div class="dbar">
+        <button id="dFiles" title="The files in this chat's folder">Files</button>
         <button class="dpick" id="dPick" title="Pages, images, videos and sites this chat made"><span id="dName">Design</span><svg width="9" height="6" viewBox="0 0 9 6" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M1 1l3.5 3.5L8 1"/></svg></button>
         <input id="dAddr" placeholder="Paste a file path, a link or a Figma link" spellcheck="false" autocomplete="off" aria-label="What to show">
         <div class="seg" id="dSize" role="group" aria-label="Screen size"><button data-w="0">Full</button><button data-w="820">Tablet</button><button data-w="390">Phone</button></div>
@@ -1718,7 +1737,7 @@
     if (el?.isConnected && design.open && !document.hidden && !document.querySelector(".modal, .menu") && !$("work").classList.contains("dragging")) {
       const b = el.getBoundingClientRect(), v = $("dView").getBoundingClientRect();
       const x = Math.max(b.left, v.left), y = Math.max(b.top, v.top), w = Math.min(b.right, v.right) - x, h = Math.min(b.bottom, v.bottom) - y;
-      if (w > 40 && h > 40) msg = { url: sh.res.url, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h), reload: siteForce };
+      if (w > 40 && h > 40) msg = { url: sh.res.url, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h), vw: deskWidth(), reload: siteForce };
     }
     const key = msg ? JSON.stringify(msg) : "hide";
     if (key === siteLast) return;
@@ -1733,6 +1752,12 @@
     new MutationObserver(syncSite).observe(document.body, { childList: true });
   }
   if (nativeDesign) document.documentElement.classList.add("titlebtn");
+  const nativeWin = window.webkit?.messageHandlers?.win;
+  if (nativeWin) document.addEventListener("mousedown", (e) => {
+    if (e.button !== 0 || e.ctrlKey) return;
+    const t = e.target, bare = (sel) => t.matches?.(sel);
+    if (t.closest?.(".strip") || bare("#tabs, .tabrow, .dbar, .side-top, .side-top > .row, aside")) nativeWin.postMessage({ drag: true, twice: e.detail === 2 });
+  });
   const KIND = { page: "Page", image: "Image", video: "Video", pdf: "PDF", site: "Site", figma: "Figma" };
   const curTerm = () => state.terms.find((t) => t.id === state.active);
   const designKey = () => { const t = curTerm(); return t ? (t.session_id || t.id) : null; };
@@ -1799,10 +1824,28 @@
     $("dFollow").classList.toggle("on", !!d?.follow);
     for (const b of $("dSize").children) b.classList.toggle("on", Number(b.dataset.w) === (d?.size || 0));
     const framed = r && ["page", "site", "figma"].includes(r.kind);
-    $("dSize").style.display = !r || framed ? "" : "none";
+    $("dFiles").classList.toggle("on", !!d?.files);
+    if (d?.files) { $("dName").textContent = "Files"; if (document.activeElement !== $("dAddr")) $("dAddr").value = shortPath(curTerm()?.cwd); }
+    $("dSize").style.display = !d?.files && (!r || framed) ? "" : "none";
+    $("dFollow").style.display = $("dOut").style.display = $("dPick").style.display = d?.files ? "none" : "";
     const frame = $("dView").querySelector(".frame");
     if (frame) { frame.classList.toggle("sized", framed && !!d?.size); frame.style.width = framed && d?.size ? d.size + "px" : ""; }
+    fitDesk();
   }
+  // "Full" means the desktop version of a page. Where the panel is narrower than a laptop screen, the page is laid out
+  // at laptop width and shown smaller, so it does not fall back to its tablet or phone layout.
+  const DESK = 1440;
+  function deskWidth() {
+    const k = designKey(), d = k ? designOf(k) : null, r = design.shown?.res;
+    return r && ["page", "site"].includes(r.kind) && !d?.size ? DESK : 0;
+  }
+  function fitDesk() {
+    const f = $("dView").querySelector(".frame iframe"); if (!f) return;
+    const w = $("dView").clientWidth, h = $("dView").clientHeight, s = deskWidth() && w > 40 && w < DESK ? w / DESK : 1;
+    f.style.cssText = s < 1 ? `flex:none;width:${DESK}px;height:${Math.ceil(h / s)}px;transform:scale(${s});transform-origin:0 0` : "";
+    f.parentNode.style.overflow = s < 1 ? "hidden" : "";
+  }
+  new ResizeObserver(fitDesk).observe($("dView"));
   function designEmpty(problem) {
     const t = curTerm();
     const list = [...design.items].reverse().slice(0, 12);
@@ -1823,6 +1866,11 @@
     nativeDesign?.postMessage({ open: design.open, has });
     if (!design.open) return;
     const k = designKey(), t = curTerm(), d = k ? designOf(k) : null;
+    if (d?.files && t) {                                 // the folder's files: never redrawn under you while you read or type
+      const fsig = "files|" + k;
+      if (design.shown?.sig !== fsig) { design.shown = { sig: fsig, res: null }; drawFiles(); }
+      return designBar();
+    }
     if (!d?.src) { design.shown = null; designEmpty(); return designBar(); }
     const sig = k + "|" + d.src;
     if (!force && design.shown?.sig === sig) return designBar();
@@ -1858,9 +1906,89 @@
     designBar();
     syncSite();
   }
+  // The files of the folder a chat works in. A page, picture, video or PDF opens in the panel; any other text file
+  // opens in a plain editor. Folders are read one at a time, when you open them.
+  const fileState = {};                                  // per chat: { open: { folder: items }, edit: { path, text, stamp, dirty } }
+  const filesOf = (k) => fileState[k] || (fileState[k] = { open: {}, edit: null });
+  const SHOWS = /\.(html?|pdf|png|jpe?g|gif|webp|avif|svg|mp4|m4v|mov|webm)$/i;
+  async function loadFolder(k, dir) {
+    const r = await api("/api/files?dir=" + encodeURIComponent(dir)).catch(() => null);
+    filesOf(k).open[dir] = r?.ok ? r : { items: [], failed: true };
+  }
+  async function drawFiles() {
+    const k = designKey(), t = curTerm(); if (!k || !t) return;
+    const fs = filesOf(k), root = t.cwd || state.home, view = $("dView"), mine = design.shown;
+    if (fs.edit) return drawEditor(k);
+    if (!fs.open[root]) { view.innerHTML = `<div class="ftree"><div class="fnote">Reading the folder…</div></div>`; await loadFolder(k, root); if (design.shown !== mine) return; }
+    const rows = [];
+    const walk = (dir, depth) => {
+      const f = fs.open[dir];
+      if (f.failed) rows.push(`<div class="fnote" style="padding-left:${8 + depth * 14}px">This folder cannot be shown here.</div>`);
+      else if (!f.items.length) rows.push(`<div class="fnote" style="padding-left:${8 + depth * 14}px">Empty</div>`);
+      for (const it of f.items) {
+        const path = dir.replace(/\/$/, "") + "/" + it.name, isOpen = it.dir && fs.open[path];
+        rows.push(`<button class="${it.dir ? "dir" : ""}${it.name.startsWith(".") ? " dot" : ""}" style="padding-left:${8 + depth * 14}px" data-fpath="${esc(path)}" ${it.dir ? "data-fdir" : ""}><i>${it.dir ? (isOpen ? "▾" : "▸") : ""}</i><span>${esc(it.name)}</span></button>`);
+        if (isOpen) walk(path, depth + 1);
+      }
+      if (f.more) rows.push(`<div class="fnote" style="padding-left:${8 + depth * 14}px">and ${f.more} more</div>`);
+    };
+    walk(root, 0);
+    const top = view.scrollTop;
+    view.innerHTML = `<div class="ftree">${rows.join("")}</div>`;
+    view.scrollTop = top;
+  }
+  function drawEditor(k) {
+    const fs = filesOf(k), e = fs.edit, view = $("dView");
+    view.innerHTML = `<div class="fedit"><div class="fhead"><button data-fback title="Back to the files">‹ Files</button><b title="${esc(e.path)}">${esc(shortPath(e.path))}</b><em></em><button class="primary" data-fsave title="Save (⌘S)">Save</button></div><textarea spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="File contents"></textarea></div>`;
+    const ta = view.querySelector("textarea"), note = view.querySelector("em");
+    const say = (msg, bad) => { note.textContent = msg; note.classList.toggle("bad", !!bad); };
+    ta.value = e.text;
+    say(e.dirty ? "Not saved" : "");
+    ta.addEventListener("input", () => { e.text = ta.value; e.dirty = true; e.leave = false; say("Not saved"); });
+    const save = async (force) => {
+      say("Saving…");
+      try { const r = await post("/api/file", { path: e.path, text: ta.value, stamp: e.stamp, force: !!force }); e.stamp = r.stamp; e.text = ta.value; e.dirty = false; e.clash = false; say("Saved"); }
+      catch (err) {
+        if (err.message !== "changed") return say(err.message, true);
+        e.clash = true; say("The file changed on disk since you opened it. Save again to replace it.", true);
+      }
+    };
+    ta.addEventListener("keydown", (ev) => {
+      ev.stopPropagation();
+      if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === "s") { ev.preventDefault(); save(e.clash); }
+      if (ev.key === "Tab" && !ev.metaKey && !ev.ctrlKey && !ev.altKey) { ev.preventDefault(); document.execCommand("insertText", false, "\t"); }
+    });
+    for (const n of ["keyup", "keypress", "paste", "copy", "cut"]) ta.addEventListener(n, (ev) => ev.stopPropagation());
+    view.querySelector("[data-fsave]").onclick = () => save(e.clash);
+    view.querySelector("[data-fback]").onclick = () => {
+      if (e.dirty && !e.leave) { e.leave = true; return say("Not saved. Click ‹ Files again to leave without saving.", true); }
+      fs.edit = null; drawFiles();
+    };
+  }
+  $("dView").addEventListener("click", async (ev) => {
+    const b = ev.target.closest("[data-fpath]"); if (!b) return;
+    const k = designKey(), fs = k && filesOf(k), path = b.dataset.fpath; if (!fs) return;
+    if (b.hasAttribute("data-fdir")) {
+      if (fs.open[path]) { for (const d of Object.keys(fs.open)) if (d === path || d.startsWith(path + "/")) delete fs.open[d]; }
+      else await loadFolder(k, path);
+      return designKey() === k && designOf(k).files ? drawFiles() : null;
+    }
+    if (SHOWS.test(path)) { const r = await resolveSrc(path, curTerm()?.cwd).catch(() => null); if (r) return pickDesign(r.path || path, false); }
+    const r = await api("/api/file?path=" + encodeURIComponent(path)).catch(() => null);
+    if (designKey() !== k) return;
+    if (!r?.ok) return notice(r?.error || "That file cannot be opened here.");
+    fs.edit = { path: r.path, text: r.text, stamp: r.stamp, dirty: false };
+    drawFiles();
+  });
+  $("dFiles").onclick = () => {
+    const k = designKey(); if (!k) return;
+    const d = designOf(k); d.files = !d.files; saveDesign();
+    if (d.files) { const fs = filesOf(k); if (!fs.edit) fs.open = {}; }      // a fresh look at the folder each time
+    design.shown = null; showDesign(true);
+  };
   function pickDesign(src, follow = false) {
     const k = designKey(); if (!k) return;
-    const d = designOf(k); if (d.src !== src) d.prev = d.src; d.src = src; d.follow = follow; saveDesign(); showDesign(true);
+    const d = designOf(k); if (d.src !== src) d.prev = d.src; d.src = src; d.follow = follow; d.files = false; saveDesign(); showDesign(true);
   }
   // The sidebar folds away while the Design panel is open, and comes back when it closes.
   let foldedForDesign = false;
@@ -1882,6 +2010,7 @@
     const data = await api("/api/artifacts?session=" + t.session_id).catch(() => null);
     if (!data || designKey() !== k) return;
     const changed = design.itemsFor !== k || JSON.stringify(data.items) !== JSON.stringify(design.items);
+    if (!nativeSite) data.items = data.items.filter((it) => !/^https?:\/\/claude\.(ai|site)\//i.test(it.value));
     design.items = data.items; design.itemsFor = k;
     const d = designOf(k), newest = [...data.items].reverse().find((it) => !it.quiet);
     if (d.follow && newest && d.src !== newest.value) { d.src = newest.value; saveDesign(); return showDesign(true); }
@@ -1908,7 +2037,11 @@
   $("designBtn").onclick = () => toggleDesign();
   window.stToggleDesign = () => toggleDesign();        // the Mac app's title bar button calls this
   $("dClose").onclick = () => toggleDesign(false);
-  $("dReload").onclick = () => showDesign(true);
+  $("dReload").onclick = () => {
+    const k = designKey();
+    if (k && designOf(k).files) { const fs = filesOf(k); if (!fs.edit) { fs.open = {}; drawFiles(); } return; }
+    showDesign(true);
+  };
   $("dOut").onclick = () => { const r = design.shown?.res; if (r) window.open(r.out, "_blank", "noopener"); };
   $("dFollow").onclick = () => { const k = designKey(); if (!k) return; const d = designOf(k); d.follow = !d.follow; saveDesign(); designBar(); if (d.follow) loadArtifacts(); };
   $("dSize").onclick = (e) => { const b = e.target.closest("button"), k = designKey(); if (!b || !k) return; designOf(k).size = Number(b.dataset.w); saveDesign(); designBar(); };

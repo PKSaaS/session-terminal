@@ -112,6 +112,21 @@ installed on your Mac. Your chats stay on your computer.
   chat. Its location is typed into the prompt, so Claude can open it.
   Paste a screenshot with ⌘V and it is kept in a private folder on your
   computer for a week, and its location is typed in the same way.
+- **Files next to the chat.** The Files button in the Design panel lists the
+  folder a chat works in. Click a page, picture, video or PDF to show it in
+  the panel. Click any other text file, such as `CLAUDE.md` or `.env`, to
+  edit it and save with ⌘S. If the chat changed the file in the meantime,
+  you are warned before anything is replaced.
+- **Desktop view in a narrow panel.** "Full" lays a page out the way a laptop
+  screen would and shows it smaller, so a site in the panel does not fall back
+  to its phone layout. Tablet and Phone work as before.
+- **Claude artifacts in the panel.** A claude.ai artifact link from a chat
+  shows up in the panel's list and opens there. Sign in to claude.ai once in
+  the panel for private ones.
+- **Chats that know about each other.** Ask a Claude chat "what is happening
+  in my other chat?" and it can list your other chats and read the latest
+  messages of one. It reads the chat files already on your Mac, only when you
+  ask. Nothing is copied or sent anywhere.
 - **Skills from GitHub.** The Skills button in the sidebar lets you browse the
   skills people share on GitHub: from people you follow, repositories you
   starred, anyone you add by name, or a search across all of GitHub. Read a
@@ -199,6 +214,14 @@ You can also skip the app and run it in a browser window: `./start.sh`
   press Install, and it never overwrites a skill you already had. A skill is
   instructions, and sometimes programs, that Claude follows with your access
   to your files, so install only from people you trust.
+- The Files view opens and saves text files in your home and temp folders,
+  up to 1 MB each, and only files that already exist. It refuses folders that
+  hold keys, such as `.ssh` and `.aws`. A file you open there, `.env`
+  included, is shown on your screen.
+- For "chats that know about each other", Claude chats are started with a
+  short note about a read-only command, `~/.session-terminal/bin/st-chats`.
+  It returns what you and the assistant wrote, never tool output, and only
+  to a chat on your own Mac.
 - It only reads your chat files. Pins, names, groups and a small title cache live in
   `~/.session-terminal/`.
 - Quitting the app asks before it ends running sessions, then stops the server.

@@ -95,6 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
     var startedServer = false
     var designButton: NSButton!
     var site: SiteView?
+    var lastDown: NSEvent?
     // Voice: the Mac's own speech recognition turns what you say into text for the chat in front.
     let audio = AVAudioEngine()
     var speechRequest: SFSpeechAudioBufferRecognitionRequest?
@@ -217,6 +218,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame else { return }      // only the app's own page, never a page shown inside it
         guard let body = message.body as? [String: Any] else { return }
+        if message.name == "win" {               // the page asks to move the window: pressed on an empty part of its top
+            guard (body["drag"] as? Bool) == true, let event = lastDown, !window.styleMask.contains(.fullScreen) else { return }
+            if (body["twice"] as? Bool) == true { window.performZoom(nil); return }
+            if NSEvent.pressedMouseButtons & 1 == 1 { window.performDrag(with: event) }      // only while the button is still down
+            return
+        }
         if message.name == "site" {              // the design panel asks for its own browser, at this place, with this address
             if (body["hide"] as? Bool) == true { site?.view.isHidden = true; return }
             guard let address = body["url"] as? String, let url = URL(string: address), ["http", "https"].contains(url.scheme ?? ""),
@@ -226,6 +233,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
             guard let site = site else { return }
             let z = Double(webView.pageZoom)
             site.view.frame = NSRect(x: x * z, y: webView.isFlipped ? y * z : Double(webView.bounds.height) - (y + h) * z, width: w * z, height: h * z)
+            // "Full" asks for the desktop version: a panel narrower than that shows the page laid out at that width, smaller
+            let want = body["vw"] as? Double ?? 0
+            site.view.pageZoom = want > 0 && w * z < want ? CGFloat(max(0.25, w * z / want)) : 1
             if site.asked != address || (body["reload"] as? Bool) == true { site.asked = address; site.view.load(URLRequest(url: url)) }
             site.view.isHidden = false
             return
@@ -467,6 +477,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
         config.userContentController.add(self, name: "design")
         config.userContentController.add(self, name: "theme")
         config.userContentController.add(self, name: "site")
+        config.userContentController.add(self, name: "win")
+        NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in self?.lastDown = event; return event }
         config.userContentController.add(self, name: "voice")
         config.userContentController.add(self, name: "attach")
         webView = DropWebView(frame: .zero, configuration: config)
