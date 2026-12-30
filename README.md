@@ -16,7 +16,8 @@ Session Terminal puts a friendly Mac window around them:
 - **Tabs like in a browser**, with groups and colours for work that belongs
   together.
 - **Agents you start with one click**: save a name and standing instructions
-  once, then just type what it should do.
+  once, then just type what it should do. Or give it a time and it starts by
+  itself, for example every weekday at 9:00.
 - **Talk instead of typing**, drop in files and screenshots, and see when an
   agent is done or waiting for you.
 - **Nothing to remember.** No commands, no folders to navigate, no lost tabs.
@@ -127,6 +128,16 @@ installed on your Mac. Your chats stay on your computer.
   in my other chat?" and it can list your other chats and read the latest
   messages of one. It reads the chat files already on your Mac, only when you
   ask. Nothing is copied or sent anywhere.
+- **Agents on a schedule.** Give an agent a time (every day, weekdays, chosen
+  days or every few hours) and it starts by itself while the app is open. It
+  waits while the screen is off, and a run missed while the laptop was closed
+  runs once when you open it, if you want that. A run that gets no answer from
+  Claude is tried again 1, 4 and 10 hours later, and the run list says so. A
+  scheduled chat follows your Claude permission settings and waits for you
+  when it needs a yes. "Open Session Terminal when I log in" keeps schedules
+  alive (macOS 13 or newer).
+- **A sound when an agent finishes.** A soft two-note bell plays when a chat
+  goes from working to waiting for you. Switch it off under the ◐ button.
 - **Skills from GitHub.** The Skills button in the sidebar lets you browse the
   skills people share on GitHub: from people you follow, repositories you
   starred, anyone you add by name, or a search across all of GitHub. Read a

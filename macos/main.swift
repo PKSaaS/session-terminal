@@ -7,6 +7,7 @@
 
 import AVFoundation
 import Cocoa
+import ServiceManagement
 import Speech
 import WebKit
 
@@ -241,6 +242,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
             return
         }
         if message.name == "attach" {            // the paperclip: pick files in Finder, their locations go into the chat
+            if let stuck = window.attachedSheet {     // an earlier picker that never went away would hold every new one back
+                if stuck is NSOpenPanel, stuck.isVisible { stuck.makeKeyAndOrderFront(nil); return }
+                window.endSheet(stuck)
+            }
+            NSApp.activate(ignoringOtherApps: true)
             let panel = NSOpenPanel()
             panel.canChooseFiles = true
             panel.canChooseDirectories = true
@@ -258,6 +264,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
         if message.name == "voice" {
             if let code = body["language"] as? String, !code.isEmpty { voiceLanguage = code }   // chosen on the page
             if (body["cancel"] as? Bool) == true { stopVoice(cancel: true) } else if (body["stop"] as? Bool) == true { stopVoice(cancel: false) } else if (body["flush"] as? Bool) == true { flushVoice() } else if (body["toggle"] as? Bool) == true { toggleVoice() }
+            return
+        }
+        if message.name == "login" {             // open the app when you log in, so schedules keep running
+            var reply: [String: Any] = ["can": false, "on": false]
+            if #available(macOS 13.0, *) {
+                let service = SMAppService.mainApp
+                if let set = (message.body as? [String: Any])?["set"] as? Bool {
+                    do { if set { try service.register() } else { try service.unregister() } }
+                    catch { reply["error"] = error.localizedDescription }
+                }
+                reply["can"] = true
+                reply["on"] = service.status == .enabled
+            }
+            if let data = try? JSONSerialization.data(withJSONObject: reply), let json = String(data: data, encoding: .utf8) {
+                webView.evaluateJavaScript("window.stLogin && window.stLogin(\(json))", completionHandler: nil)
+            }
             return
         }
         if message.name == "theme" {             // the page chose light or dark: the window frame follows
@@ -469,6 +491,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
     func buildWindow() {
         let config = WKWebViewConfiguration()
         config.preferences.setValue(true, forKey: "developerExtrasEnabled")
+        config.mediaTypesRequiringUserActionForPlayback = []      // the finished chime may play without a click first
         // Tells the page it runs in the app: blended title bar and see-through chrome.
         config.userContentController.addUserScript(WKUserScript(
             source: "document.documentElement.classList.add('native')",
@@ -478,6 +501,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUI
         config.userContentController.add(self, name: "theme")
         config.userContentController.add(self, name: "site")
         config.userContentController.add(self, name: "win")
+        config.userContentController.add(self, name: "login")
         NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in self?.lastDown = event; return event }
         config.userContentController.add(self, name: "voice")
         config.userContentController.add(self, name: "attach")

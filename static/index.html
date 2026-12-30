@@ -178,7 +178,10 @@
   .stage.has-bg { background: linear-gradient(rgba(var(--ink-rgb), var(--bg-dim, .75)), rgba(var(--ink-rgb), var(--bg-dim, .75))), var(--bg-img) center / cover no-repeat; }
   .sheet input[type="range"] { width: 100%; padding: 0; }
   .app.collapsed .stage { margin-left: 10px; }
-  .pane { position: absolute; inset: 0 0 8px 0; padding: 10px 4px 0 22px; display: none; }
+  /* The space around the text sits on xterm's own box, not on the pane: the sizing code subtracts only that one,
+     so with the space on the pane it counted up to three columns too many and lines ran off the right edge. */
+  .pane { position: absolute; inset: 0 0 8px 0; display: none; }
+  .pane > .xterm { padding: 10px 4px 0 22px; }
   .pane.active { display: block; }
   .xterm .xterm-viewport { background-color: transparent !important; }
 
@@ -260,6 +263,35 @@
   .sheet .kind { display: flex; gap: 4px; padding: 3px; border-radius: 9px; background: var(--well); }
   .sheet .kind button { flex: 1; padding: 6px 8px; border-radius: 7px; color: var(--muted); font-size: 12.5px; }
   .sheet .kind button.on { background: var(--raise-2); color: var(--text); font-weight: 600; }
+  .sheet .sbox { display: flex; flex-direction: column; gap: 10px; padding: 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--well); }
+  .sheet .sbox.on { border-color: rgba(var(--else-rgb), .5); }
+  .sheet .shead { display: flex; align-items: center; gap: 10px; }
+  .sheet .shead b { display: block; color: var(--text); font-size: 13px; } .sheet .shead small { color: var(--muted); font-size: 12px; }
+  .sheet .switch { margin-left: auto; flex: none; width: 36px; height: 21px; border-radius: 999px; background: var(--raise-2); position: relative; }
+  .sheet .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 15px; height: 15px; border-radius: 50%; background: #fff; transition: transform .15s; }
+  .sheet .switch[aria-checked="true"] { background: var(--elsewhere); } .sheet .switch[aria-checked="true"]::after { transform: translateX(15px); }
+  .sheet .sbody { display: none; flex-direction: column; gap: 10px; } .sheet .sbox.on .sbody { display: flex; }
+  .sheet .kind[data-every] button { padding: 6px 3px; font-size: 12px; white-space: nowrap; }
+  .sheet .sline { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; color: var(--muted); font-size: 12px; }
+  .sheet .sline input, .sheet .sline select { width: auto; padding: 5px 7px; border-radius: 7px; border: 1px solid var(--line); background: var(--well); color: var(--text); font: inherit; }
+  .sheet .sdays { display: flex; gap: 4px; flex-wrap: wrap; }
+  .sheet .sdays button { width: 38px; height: 27px; border-radius: 7px; background: var(--raise); color: var(--muted); font-size: 12px; }
+  .sheet .sdays button.on { background: var(--elsewhere); color: #1b1407; font-weight: 600; }
+  .sheet label.scheck { flex-direction: row; gap: 8px; align-items: flex-start; color: var(--text); font-size: 12.5px; cursor: pointer; }
+  .sheet label.scheck input { width: auto; margin-top: 2px; accent-color: var(--elsewhere); } .sheet label.scheck small { display: block; color: var(--muted); }
+  .sheet .ssum { padding: 8px 10px; border-radius: 8px; background: rgba(var(--else-rgb), .12); color: var(--text); font-size: 12.5px; }
+  .clockmark { display: inline-block; width: 11px; height: 11px; flex: none; border: 1.5px solid currentColor; border-radius: 50%; position: relative; vertical-align: -1px; }
+  .clockmark::after { content: ""; position: absolute; left: 3.2px; top: 1.2px; width: 2.6px; height: 3.4px; border-left: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; }
+  .item .sched { display: flex; align-items: center; gap: 5px; margin-top: 2px; color: var(--elsewhere); font-size: 11.5px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .tab .clockmark { opacity: .8; }
+  .runlist { padding: 2px 8px 10px 34px; }
+  .runlist div { display: flex; gap: 7px; align-items: baseline; padding: 3px 0; font-size: 12px; color: var(--text); }
+  .runlist div > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .runlist i { flex: none; font-style: normal; padding: 0 6px; border-radius: 999px; background: var(--raise); color: var(--muted); font-size: 11px; }
+  .runlist i.ok { color: var(--live); } .runlist i.wait { color: var(--elsewhere); }
+  .runlist time { margin-left: auto; color: var(--faint); white-space: nowrap; }
+  .loginrow { display: flex; gap: 8px; align-items: flex-start; padding: 2px 8px 12px 34px; font-size: 12px; color: var(--text); cursor: pointer; }
+  .loginrow input { flex: none; width: auto; margin: 2px 0 0; accent-color: var(--elsewhere); } .loginrow span { flex: 1; min-width: 0; } .loginrow small { display: block; color: var(--muted); }
   .sheet .chatpick { display: none; flex-direction: column; gap: 7px; }
   .sheet.ischat .chatpick { display: flex; }
   .sheet.ischat .newonly { display: none; }
@@ -599,6 +631,8 @@
       { label: tick("dark") + "Dark", action: () => { theme = { ...theme, mode: "dark" }; applyTheme(); } },
       { label: tick("light") + "Light", action: () => { theme = { ...theme, mode: "light" }; applyTheme(); } },
       { label: tick("custom") + "Your own colours…", action: customColours },
+      { heading: "Sound" },
+      { label: (store.get("st-sound", true) === false ? "     " : "✓  ") + "Chime when an agent finishes", action: () => { const on = store.get("st-sound", true) === false; store.set("st-sound", on); if (on) chime(); } },
       { heading: "Behind the terminal" },
       { label: (localStorage.getItem("st-bg-img") ? "✓  " : "     ") + "Background picture…", action: backgroundPicture }]);
     e.stopPropagation();
@@ -880,11 +914,50 @@
   // An agent is a saved way to start a chat: a skill, standing instructions and a folder.
   const agents = () => state.meta.agents || [];
   async function saveAgents(list) {
-    try { state.meta = { ...(await post("/api/agents", { agents: list })), groups: groups() }; }
+    try {
+      state.meta = { ...(await post("/api/agents", { agents: list })), groups: groups() };
+      if (list.some((a) => a.schedule?.on) && !agents().some((a) => a.schedule?.on)) notice("Quit and reopen Session Terminal once to switch schedules on.");
+      loadSchedule();
+    }
     catch (e) { notice(e.message === "not found" ? "Quit and reopen Session Terminal once to switch agents on." : "Could not save the agent: " + e.message); }
     render();
   }
   const agentChat = (a) => a.session_id ? sessionById(a.session_id) : null;
+  // ---- agents that start by themselves
+  const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  const newSchedule = () => ({ on: false, every: "weekdays", days: [0, 1, 2, 3, 4], time: "09:00", hours: 4, from: "08:00", to: "18:00", catch_up: true, task: "" });
+  const hm = (t) => { const [h, m] = t.split(":"); return +h + ":" + m; };
+  function scheduleText(s) {
+    if (s.every === "hours") return `every ${s.hours} hour${s.hours > 1 ? "s" : ""}, ${hm(s.from)} to ${hm(s.to)}`;
+    if (s.every === "day") return `every day at ${hm(s.time)}`;
+    if (s.every === "weekdays") return `every weekday at ${hm(s.time)}`;
+    return s.days.length ? `every ${[...s.days].sort().map((d) => DAYS[d]).join(", ")} at ${hm(s.time)}` : "no day chosen yet";
+  }
+  function dayTime(ts) {
+    const d = new Date(ts * 1000), n = new Date(), days = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date(n).setHours(0, 0, 0, 0)) / 864e5);
+    const day = days === 0 ? "today" : days === 1 ? "tomorrow" : days === -1 ? "yesterday" : DAYS[(d.getDay() + 6) % 7] + (Math.abs(days) > 6 ? " " + d.getDate() + "." + (d.getMonth() + 1) + "." : "");
+    return day + " " + d.getHours() + ":" + String(d.getMinutes()).padStart(2, "0");
+  }
+  async function loadSchedule() {
+    try { const was = JSON.stringify(state.sched); state.sched = await api("/api/schedule"); if (state.view === "agents" && was !== JSON.stringify(state.sched)) render(); }
+    catch (_) { state.sched = null; }
+  }
+  const nativeLogin = window.webkit?.messageHandlers?.login;
+  window.stLogin = (r) => { state.login = r; if (r.error) notice("Could not change it: " + r.error); if (state.view === "agents") render(); };
+  function runsHtml() {
+    const runs = state.sched?.runs || [], any = agents().some((a) => a.schedule?.on);
+    if (!runs.length && !any) return "";
+    let html = `<div class="ghead"><div class="title">Scheduled runs</div></div><div class="runlist">`;
+    if (!runs.length) html += `<div><span style="color:var(--faint)">Nothing has run yet.</span></div>`;
+    for (const r of runs.slice().reverse()) {
+      const t = r.term && state.terms.find((x) => x.id === r.term);
+      const [cls, label] = r.skipped ? ["", "Skipped"] : r.ok === false ? ["wait", (r.tries || 0) >= 3 ? "Did not start" : "No answer yet"] : r.tries && r.ok === undefined ? ["wait", "Trying again"] : t?.state === "working" ? ["wait", "Running"] : t?.state === "attention" ? ["wait", "Waiting for you"] : r.ok ? ["ok", r.late ? "Ran late" : "Ran"] : ["", "Starting"];
+      html += `<div title="${esc(r.skipped ? "Skipped: " + r.skipped : r.ok === false ? ((r.tries || 0) >= 3 ? "Claude did not answer, also not 1, 4 and 10 hours later. Open the agent's tab to see why." : "Claude did not answer. It is tried again 1, 4 and 10 hours after the first try. Click the agent to run it now.") : "Planned for " + dayTime(r.due))}"><span>${esc(r.name)}</span><i class="${cls}">${label}</i><time>${esc(dayTime(r.at))}</time></div>`;
+    }
+    html += `</div>`;
+    if (nativeLogin && state.login?.can) html += `<label class="loginrow"><input type="checkbox" data-login ${state.login.on ? "checked" : ""}><span>Open Session Terminal when I log in<small>Schedules only run while the app is open.</small></span></label>`;
+    return html;
+  }
   function agentsHtml() {
     let html = `<div class="ghead"><div class="title">Agents</div><div class="actions show"><button data-agentnew class="wide">+ New agent</button></div></div>`;
     if (!agents().length) html += `<div class="empty">An agent is a named helper you can call any time. It can start a fresh chat with one of your skills, or be one of your existing chats that keeps everything it already knows. Make one with “+ New agent”, or right-click any chat and choose “Make it an agent”.</div>`;
@@ -896,12 +969,15 @@
         <i class="node ${term ? "live" : "agentnode"} ${term?.state === "working" ? "working" : ""}"></i>
         <div class="line1"><div class="title">${hand}${esc(a.name)}${(chat ? toolOf(chat) : a.tool) === "codex" ? ` <span class="toolmark">CX</span>` : ""}</div>${chat ? `<div class="when">${when(chat.mtime)}</div>` : ""}</div>
         <div class="line2"><div class="where">${what}</div>
-          <div class="actions"><button data-agentedit="${a.id}" title="Edit" aria-label="Edit agent">✎</button></div></div></div>`;
+          <div class="actions"><button data-agentedit="${a.id}" title="Edit" aria-label="Edit agent">✎</button></div></div>
+        ${a.schedule?.on ? `<div class="sched"><i class="clockmark"></i><span>${esc(scheduleText(a.schedule))}${state.sched?.next?.[a.id] ? " · next " + esc(dayTime(state.sched.next[a.id])) : ""}</span></div>` : ""}</div>`;
     }
-    return html;
+    return html + runsHtml();
   }
   async function runAgent(a, task) {
     try {
+      // a skill Claude does not know would be answered with "Unknown command" and the task lost with it
+      const knows = async (cwd) => !a.skill ? false : a.skill.includes(":") ? true : await api("/api/skills?cwd=" + encodeURIComponent(cwd || "")).then((r) => r.skills.some((k) => k.name === a.skill), () => true);
       if (a.session_id) {                       // the agent is a chat: carry on in it
         const chat = agentChat(a);
         if (!chat) return notice("This agent's chat no longer exists. Edit the agent to pick another one.");
@@ -911,12 +987,14 @@
           if (task) state.panes[live.id]?.ws?.send(JSON.stringify({ t: "in", d: task }));   // typed in for you, not sent
           return;
         }
-        const prompt = task ? (a.skill ? "/" + a.skill + " " : "") + task : "";
+        const prompt = task ? (await knows(chat.cwd || state.home) ? "/" + a.skill + " " : "") + task : "";
         return await openTerm({ kind: "resume", session_id: chat.id, cwd: chat.cwd || state.home, prompt });
       }
       const body = [a.prompt, task].filter(Boolean).join("\n\n");
-      const prompt = (a.skill && a.tool !== "codex" ? "/" + a.skill + (body ? " " : "") : "") + body;
-      await openTerm({ kind: "new", tool: a.tool === "codex" ? "codex" : "claude", cwd: a.cwd || store.get("st-last-cwd", "") || state.topFolder || state.home, prompt, label: a.name });
+      const cwd = a.cwd || store.get("st-last-cwd", "") || state.topFolder || state.home;
+      const prompt = (a.tool !== "codex" && await knows(cwd) ? "/" + a.skill + (body ? " " : "") : "") + body;
+      if (a.skill && a.tool !== "codex" && !prompt.startsWith("/")) notice(`The skill “${a.skill}” was not found for this folder, so the agent starts without it.`);
+      await openTerm({ kind: "new", tool: a.tool === "codex" ? "codex" : "claude", cwd, prompt, label: a.name });
     } catch (e) { notice(e.message); }
   }
   function agentLauncher(a, x, y) {
@@ -953,12 +1031,44 @@
       <datalist id="skillList"></datalist>
       <div class="skillnote"></div>
       <label class="newonly"><span>Standing instructions <em>optional, sent at the start of every chat</em></span><textarea name="prompt" rows="4" maxlength="4000" placeholder="Always answer in plain English and keep it short.">${esc(a.prompt)}</textarea></label>
+      <div class="sbox">
+        <div class="shead"><i class="clockmark" style="color:var(--elsewhere)"></i><div><b>Run on a schedule</b><small>Starts this agent by itself while the app is open.</small></div>
+          <button type="button" class="switch" role="switch" aria-checked="false" aria-label="Run on a schedule" data-son></button></div>
+        <div class="sbody">
+          <div class="kind" data-every><button type="button" data-v="day">Every day</button><button type="button" data-v="weekdays">Weekdays</button><button type="button" data-v="week">Chosen days</button><button type="button" data-v="hours">Every few hours</button></div>
+          <div class="sline" data-row="days"><span>On</span><div class="sdays">${DAYS.map((d, i) => `<button type="button" data-d="${i}">${d}</button>`).join("")}</div></div>
+          <div class="sline" data-row="time"><span>At</span><input type="time" name="stime" aria-label="Time" required></div>
+          <div class="sline" data-row="hours"><span>Every</span><select name="shours" aria-label="How many hours">${[1, 2, 3, 4, 6, 8, 12].map((h) => `<option value="${h}">${h} hour${h > 1 ? "s" : ""}</option>`).join("")}</select>
+            <span>between</span><input type="time" name="sfrom" aria-label="From" required><span>and</span><input type="time" name="sto" aria-label="Until" required></div>
+          <label><span>What it should do on each run <em class="taskhint"></em></span><textarea name="stask" rows="2" maxlength="4000" placeholder="Check new orders and list anything that looks wrong."></textarea></label>
+          <label class="scheck"><input type="checkbox" name="scatch"><span>If the laptop was closed, run once when I open it<small>Several missed runs become one. Turn off to skip missed runs.</small></span></label>
+          <div class="ssum"></div>
+        </div>
+      </div>
       <div class="row">${isNew ? "" : `<button type="button" class="btn danger" data-del>Delete</button>`}<span style="flex:1"></span>
         <button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary">Save</button></div></form>`;
     document.body.appendChild(m);
     const f = m.querySelector("form"), note = m.querySelector(".skillnote");
+    const sch = { ...newSchedule(), ...(a.schedule || {}) }; sch.days = [...sch.days];
+    f.stime.value = sch.time; f.shours.value = sch.hours; f.sfrom.value = sch.from; f.sto.value = sch.to; f.stask.value = sch.task; f.scatch.checked = sch.catch_up;
+    const paintSchedule = () => {
+      m.querySelector(".sbox").classList.toggle("on", sch.on); m.querySelector("[data-son]").setAttribute("aria-checked", sch.on);
+      m.querySelectorAll("[data-every] button").forEach((b) => b.classList.toggle("on", b.dataset.v === sch.every));
+      m.querySelectorAll("[data-d]").forEach((b) => { const on = sch.days.includes(+b.dataset.d); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+      m.querySelector('[data-row="days"]').style.display = sch.every === "week" ? "" : "none";
+      m.querySelector('[data-row="time"]').style.display = sch.every === "hours" ? "none" : "";
+      m.querySelector('[data-row="hours"]').style.display = sch.every === "hours" ? "" : "none";
+      m.querySelector(".taskhint").textContent = f.classList.contains("ischat") ? "typed into its chat and sent" : "optional, added to its standing instructions";
+      m.querySelector(".ssum").textContent = `Runs ${scheduleText(sch)}. ${sch.catch_up ? "If the laptop is closed then, it runs when you open it." : "If the laptop is closed then, that run is skipped."}`;
+    };
+    m.querySelector("[data-son]").onclick = () => { sch.on = !sch.on; paintSchedule(); };
+    m.querySelector("[data-every]").onclick = (e) => { const b = e.target.closest("button"); if (b) { sch.every = b.dataset.v; paintSchedule(); } };
+    m.querySelector(".sdays").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; const d = +b.dataset.d; sch.days = sch.days.includes(d) ? sch.days.filter((x) => x !== d) : [...sch.days, d]; paintSchedule(); };
+    m.querySelector(".sbody").addEventListener("change", () => {
+      sch.time = f.stime.value || sch.time; sch.hours = +f.shours.value; sch.from = f.sfrom.value || sch.from; sch.to = f.sto.value || sch.to; sch.catch_up = f.scatch.checked; paintSchedule();
+    });
     let skills = [];
-    const describe = () => { const k = skills.find((x) => x.name === f.skill.value.trim().replace(/^\//, "")); note.textContent = k ? k.description : skills.length ? `${skills.length} skills found for this folder.` : "No skills found for this folder."; };
+    const describe = () => { const k = skills.find((x) => x.name === f.skill.value.trim().replace(/^\//, "")); const typed = f.skill.value.trim().replace(/^\//, ""); note.textContent = k ? k.description : typed && !typed.includes(":") && skills.length ? `No skill called “${typed}” here. The agent will run without it. Pick one from the list or leave this empty.` : skills.length ? `${skills.length} skills found for this folder.` : "No skills found for this folder."; note.style.color = k || !typed || typed.includes(":") || !skills.length ? "" : "var(--elsewhere)"; };
     const loadSkills = async () => {
       try { skills = (await api("/api/skills?cwd=" + encodeURIComponent(f.cwd.value.trim()))).skills; } catch (_) { skills = []; }
       m.querySelector("#skillList").innerHTML = skills.map((k) => `<option value="${esc(k.name)}">${esc(k.description.slice(0, 90))}</option>`).join("");
@@ -971,6 +1081,7 @@
     const paint = () => {
       f.classList.toggle("ischat", kind === "chat");
       m.querySelectorAll("[data-kind]").forEach((b) => b.classList.toggle("on", b.dataset.kind === kind));
+      paintSchedule();
       const c = chatId && sessionById(chatId);
       m.querySelector(".picked").innerHTML = c ? `Continues <b>${esc(titleOf(c))}</b> <span>${esc(folderName(c.cwd))}, ${when(c.mtime)}</span>` : "Pick the chat this agent should be. It keeps everything that chat already knows.";
       const q = f.find.value.trim().toLowerCase();
@@ -996,8 +1107,12 @@
     f.addEventListener("submit", (e) => {
       e.preventDefault();
       if (kind === "chat" && !chatId) return f.find.focus();
+      sch.task = f.stask.value.trim();
+      if (sch.on && sch.every === "week" && !sch.days.length) return notice("Choose at least one day for the schedule.");
+      if (sch.on && sch.every === "hours" && sch.from > sch.to) return notice("The schedule's first time must be before its last time.");
+      if (sch.on && kind === "chat" && !sch.task) { f.stask.focus(); return notice("Say what the agent should do on each run."); }
       a.session_id = kind === "chat" ? chatId : "";
-      const next = { ...a, name: f.name.value.trim(), cwd: f.cwd.value.trim(), skill: f.skill.value.trim().replace(/^\//, ""), prompt: f.prompt.value.trim() };
+      const next = { ...a, name: f.name.value.trim(), cwd: f.cwd.value.trim(), skill: f.skill.value.trim().replace(/^\//, ""), prompt: f.prompt.value.trim(), schedule: { ...sch, days: [...sch.days].sort() } };
       close();
       saveAgents(isNew ? [...agents(), next] : agents().map((x) => x.id === a.id ? next : x));
     });
@@ -1319,7 +1434,7 @@
           : `<i class="pip ${t.alive ? "live" : ""} ${t.state === "working" ? "working" : ""}"></i>`;
         el.title = tabLabel(t) + "\n" + shortPath(t.cwd) + (t.state === "attention" ? "\nFinished, waiting for you" : t.state === "working" ? "\nWorking" : "");
         if (seg.pinned) el.innerHTML = `<span class="ini">${esc((tabLabel(t).trim()[0] || "•").toUpperCase())}</span>${mark}`;
-        else el.innerHTML = `${mark}${t.tool === "codex" ? `<span class="toolmark" title="Codex">CX</span>` : ""}<span class="t">${esc(tabLabel(t))}</span><button class="x" data-close="${t.id}" title="Close" aria-label="Close">×</button>`;
+        else el.innerHTML = `${mark}${t.tool === "codex" ? `<span class="toolmark" title="Codex">CX</span>` : ""}${t.scheduled ? `<i class="clockmark" title="Started by a schedule"></i>` : ""}<span class="t">${esc(tabLabel(t))}</span><button class="x" data-close="${t.id}" title="Close" aria-label="Close">×</button>`;
         bar.appendChild(el);
       }
     }
@@ -1353,7 +1468,10 @@
     state.panes[t.id] = pane;
 
     const send = (obj) => { if (pane.ws && pane.ws.readyState === 1) pane.ws.send(JSON.stringify(obj)); };
-    term.onData((d) => send({ t: "in", d }));
+    term.onData((d) => {
+      if (heldUnread.has(t.id) && !/^(\x1b\[[?>]?[\d;]*[cRnty]|\x1b\[[IO]|\x1b[\]P][\s\S]*)+$/.test(d)) { heldUnread.delete(t.id); renderTabs(); render(); }   // typing lowers it, as on the server
+      send({ t: "in", d });
+    });
     term.onResize(({ cols, rows }) => send({ t: "resize", cols, rows }));
     term.attachCustomKeyEventHandler((ev) => {
       if (ev.type !== "keydown") return true;
@@ -1425,6 +1543,10 @@
   }, true);
 
   function refit() { const p = state.panes[state.active]; if (p) try { p.fit.fit(); } catch (_) {} }
+  // Whenever the chat's box changes size (sidebar, Design panel, window, a transition that just ended), the text is
+  // wrapped to the new width. Without this a change nobody announced left lines running off the right edge.
+  let fitSoon = 0;
+  new ResizeObserver(() => { cancelAnimationFrame(fitSoon); fitSoon = requestAnimationFrame(() => { refit(); setTimeout(refit, 260); }); }).observe($("stage"));
 
   function activate(id) {
     if (state.active !== id) heldUnread.delete(id);      // coming back to it: now it counts as read
@@ -1474,8 +1596,10 @@
   // Tabs you marked unread yourself while looking at them: the hand stays until you leave and come back.
   const heldUnread = new Set();
   function setUnread(t, on) {
+    t = state.terms.find((x) => x.id === t.id) || t;      // the list is re-read every two seconds: act on the tab as it is now
     if (on) { if (t.id === state.active) heldUnread.add(t.id); t.state = "attention"; post(`/api/terms/${t.id}/unseen`, {}).catch(() => {}); }
     else { heldUnread.delete(t.id); t.state = "idle"; post(`/api/terms/${t.id}/seen`, {}).catch(() => {}); }
+    was[t.id] = t.state; renderTabs(); render();
     renderTabs(); render(); announce();
   }
   function markSeen() {
@@ -1491,10 +1615,39 @@
     lastWaiting = n;
   }
   window.addEventListener("focus", () => { if (markSeen()) { renderTabs(); render(); } });
+  // ---- a soft sound when an agent finishes: two warm bell notes, made here, no sound file
+  const was = {};
+  let audio = null;
+  const wakeAudio = () => { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); if (audio.state === "suspended") audio.resume(); } catch (_) {} };
+  document.addEventListener("pointerdown", wakeAudio, true); document.addEventListener("keydown", wakeAudio, true);
+  function chime() {
+    if (store.get("st-sound", true) === false) return;
+    wakeAudio(); if (!audio || audio.state !== "running") return;
+    const out = audio.createGain(), soft = audio.createBiquadFilter(), now = audio.currentTime + 0.03;
+    soft.type = "lowpass"; soft.frequency.value = 2400; out.gain.value = 0.16; out.connect(soft); soft.connect(audio.destination);
+    for (const [freq, at, len] of [[659.25, 0, 1.1], [987.77, 0.16, 1.5]]) {      // E5 then B5, a rising fifth
+      for (const [mult, level] of [[1, 1], [2, 0.22], [3, 0.06]]) {               // a little overtone, like a small bell
+        const o = audio.createOscillator(), g = audio.createGain();
+        o.type = "sine"; o.frequency.value = freq * mult;
+        g.gain.setValueAtTime(0.0001, now + at);
+        g.gain.exponentialRampToValueAtTime(level, now + at + 0.018);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + at + len / mult);
+        o.connect(g); g.connect(out); o.start(now + at); o.stop(now + at + len / mult + 0.05);
+      }
+    }
+  }
+  window.stChime = chime;
   async function loadTerms() {
     try {
       const data = await api("/api/terms");
       state.terms = data.terms.sort((a, b) => a.created - b.created);
+      for (const id of [...heldUnread]) {             // a hand you raised on the tab you are in stays up, whatever else happens
+        const t = state.terms.find((x) => x.id === id);
+        if (!t || !t.alive) heldUnread.delete(id); else t.state = "attention";
+      }
+      let done = false;                               // a chat went from working to waiting: it finished or it asks something
+      for (const t of state.terms) { if (was[t.id] === "working" && t.state === "attention") done = true; was[t.id] = t.state; }
+      if (done) chime();
       markSeen();
       if (!restored) return restoreTabs();
       for (const id of Object.keys(state.panes)) {
@@ -2245,6 +2398,9 @@
   loadSessions().then(loadTerms);
   setInterval(loadSessions, 20000);
   setInterval(loadTerms, 2000);
+  loadSchedule(); setInterval(loadSchedule, 20000);
+  nativeLogin?.postMessage({});
+  document.addEventListener("change", (e) => { if (e.target.matches?.("[data-login]")) nativeLogin?.postMessage({ set: e.target.checked }); });
 })();
 </script>
 </body>
