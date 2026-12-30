@@ -22,6 +22,19 @@ Session Terminal puts a friendly Mac window around them:
   agent is done or waiting for you.
 - **Nothing to remember.** No commands, no folders to navigate, no lost tabs.
 
+### Agents that start by themselves
+
+Give an agent a time and it does its job without you: the morning order
+list, replies to customer emails every two hours, the newsletter every
+Thursday. You see what is running now, what ran before and what comes next.
+
+![The agents list with their schedules and past runs on the left, and an agent at work that started by itself on the right](docs/scheduled.png)
+
+Setting it up takes a few clicks, no commands. If the laptop was closed at
+that time, the agent runs once when you open it.
+
+<img src="docs/schedule.png" width="415" alt="The schedule box of an agent: weekdays, a time, what to do on each run, and a switch to run a missed run when the laptop is opened">
+
 ### See what the agent is making
 
 Ask for a page, a picture or a document and it shows up next to the chat,

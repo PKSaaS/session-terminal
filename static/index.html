@@ -282,7 +282,8 @@
   .sheet .ssum { padding: 8px 10px; border-radius: 8px; background: rgba(var(--else-rgb), .12); color: var(--text); font-size: 12.5px; }
   .clockmark { display: inline-block; width: 11px; height: 11px; flex: none; border: 1.5px solid currentColor; border-radius: 50%; position: relative; vertical-align: -1px; }
   .clockmark::after { content: ""; position: absolute; left: 3.2px; top: 1.2px; width: 2.6px; height: 3.4px; border-left: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; }
-  .item .sched { display: flex; align-items: center; gap: 5px; margin-top: 2px; color: var(--elsewhere); font-size: 11.5px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .item .sched { display: flex; align-items: flex-start; gap: 5px; margin-top: 2px; color: var(--elsewhere); font-size: 11.5px; line-height: 1.35; }
+  .item .sched .clockmark { flex: none; margin-top: 2px; }
   .tab .clockmark { opacity: .8; }
   .runlist { padding: 2px 8px 10px 34px; }
   .runlist div { display: flex; gap: 7px; align-items: baseline; padding: 3px 0; font-size: 12px; color: var(--text); }
@@ -1068,7 +1069,7 @@
       sch.time = f.stime.value || sch.time; sch.hours = +f.shours.value; sch.from = f.sfrom.value || sch.from; sch.to = f.sto.value || sch.to; sch.catch_up = f.scatch.checked; paintSchedule();
     });
     let skills = [];
-    const describe = () => { const k = skills.find((x) => x.name === f.skill.value.trim().replace(/^\//, "")); const typed = f.skill.value.trim().replace(/^\//, ""); note.textContent = k ? k.description : typed && !typed.includes(":") && skills.length ? `No skill called “${typed}” here. The agent will run without it. Pick one from the list or leave this empty.` : skills.length ? `${skills.length} skills found for this folder.` : "No skills found for this folder."; note.style.color = k || !typed || typed.includes(":") || !skills.length ? "" : "var(--elsewhere)"; };
+    const describe = () => { const k = skills.find((x) => x.name === f.skill.value.trim().replace(/^\//, "")); const typed = f.skill.value.trim().replace(/^\//, ""); note.textContent = k ? k.description : typed && !typed.includes(":") && skills.length ? `No skill called “${typed}” here. The agent will run without it. Pick one from the list or leave this empty.` : skills.length ? `${skills.length} skill${skills.length === 1 ? "" : "s"} found for this folder.` : "No skills found for this folder."; note.style.color = k || !typed || typed.includes(":") || !skills.length ? "" : "var(--elsewhere)"; };
     const loadSkills = async () => {
       try { skills = (await api("/api/skills?cwd=" + encodeURIComponent(f.cwd.value.trim()))).skills; } catch (_) { skills = []; }
       m.querySelector("#skillList").innerHTML = skills.map((k) => `<option value="${esc(k.name)}">${esc(k.description.slice(0, 90))}</option>`).join("");
