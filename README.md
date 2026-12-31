@@ -20,6 +20,8 @@ Session Terminal puts a friendly Mac window around them:
   itself, for example every weekday at 9:00.
 - **Talk instead of typing**, drop in files and screenshots, and see when an
   agent is done or waiting for you.
+- **Your chats on your phone.** Read and answer every open chat and start
+  agents from anywhere, while the Mac does the work at home.
 - **Nothing to remember.** No commands, no folders to navigate, no lost tabs.
 
 ### Agents that start by themselves
