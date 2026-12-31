@@ -35,6 +35,44 @@ that time, the agent runs once when you open it.
 
 <img src="docs/schedule.png" width="415" alt="The schedule box of an agent: weekdays, a time, what to do on each run, and a switch to run a missed run when the laptop is opened">
 
+### Use it from your phone
+
+Leave your Mac running, and read and answer every open chat from your phone,
+from anywhere, on Wi-Fi or mobile data. Set it up once:
+
+**1. Install Tailscale on the Mac and the phone.** [Tailscale](https://tailscale.com/download)
+is free for personal use. It joins your own devices in a private network, so
+your Mac is never put on the open internet.
+
+- On the Mac: install it, open it, allow the VPN configuration when macOS
+  asks, and sign in.
+- On the phone: install "Tailscale" from the App Store or Google Play, allow
+  the VPN configuration, and sign in with **the same account**.
+- Check that both say Connected.
+
+**2. Switch Phone access on.** In Session Terminal, press **Phone** next to
+Skills and switch **Phone access** on. It shows an address such as
+`http://100.x.y.z:47322`.
+
+**3. Open that address on the phone.** Use Safari on an iPhone and type the
+address in full, with `http://` in front.
+
+**4. Pair.** On the Mac press **Pair a phone**. Type the six numbers on the
+phone. The code works once and for ten minutes.
+
+**5. Add it to your home screen.** In Safari tap Share, then "Add to Home
+Screen". It then opens full screen like an app.
+
+On the phone you get every open chat grouped by Waiting for you, Working and
+Open. Tap one to read it and answer. **Screen** shows the live terminal, with
+keys such as Enter, Esc, 1, 2 and 3 for questions like "Do you want to
+proceed?". Each agent has a Run button.
+
+If the page does not open: check Tailscale is connected on the phone, use
+Safari and not Chrome, type `http://` in front, and switch iCloud Private
+Relay off for a test. The Mac has to be on and awake with Session Terminal
+open. To lock a phone out, press Remove next to it in the Phone window.
+
 ### See what the agent is making
 
 Ask for a page, a picture or a document and it shows up next to the chat,
