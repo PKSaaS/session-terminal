@@ -40,7 +40,11 @@ that time, the agent runs once when you open it.
 ### Use it from your phone
 
 Leave your Mac running, and read and answer every open chat from your phone,
-from anywhere, on Wi-Fi or mobile data. Set it up once:
+from anywhere, on Wi-Fi or mobile data.
+
+![The phone page: all open sessions, one chat, and the live screen](docs/phone.png)
+
+Set it up once:
 
 **1. Install Tailscale on the Mac and the phone.** [Tailscale](https://tailscale.com/download)
 is free for personal use. It joins your own devices in a private network, so
