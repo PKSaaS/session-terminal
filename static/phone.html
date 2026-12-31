@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Sessions">
+<meta name="theme-color" content="#14181c">
+<meta name="referrer" content="no-referrer">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="stylesheet" href="/vendor/xterm.css">
+<title>Session Terminal</title>
+<style>
+  :root { --bg: #14181c; --raise: #1d2329; --raise-2: #283038; --line: #2c343c; --text: #f1f3f4; --muted: #aeb6bd; --faint: #7d8790;
+    --amber: #f0b35a; --green: #7fd18b; --red: #ff8f85; --well: #0f1215; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--text); font: 16px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+    overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+  input, textarea { font: inherit; color: var(--text); }
+  .screen { display: none; height: 100dvh; flex-direction: column; padding-top: env(safe-area-inset-top); }
+  .screen.on { display: flex; }
+  header { flex: none; display: flex; align-items: center; gap: 10px; padding: 12px 16px 10px; }
+  header h1 { flex: 1; min-width: 0; margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -.3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  header small { display: block; font-size: 12.5px; font-weight: 400; color: var(--muted); letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; }
+  .link { flex: none; display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); }
+  .link i { width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
+  .link.off i { background: var(--red); } .link.off { color: var(--red); }
+  .iconbtn { flex: none; width: 40px; height: 40px; margin: -6px -8px -6px -10px; display: grid; place-items: center; border-radius: 10px; color: var(--muted); }
+  .iconbtn:active { background: var(--raise); }
+  .scroll { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 4px 12px calc(20px + env(safe-area-inset-bottom)); }
+  h2 { margin: 18px 6px 8px; font-size: 12.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .5px; color: var(--faint); }
+  h2:first-child { margin-top: 6px; }
+  .card { display: flex; width: 100%; gap: 12px; align-items: flex-start; text-align: left; padding: 13px 14px; margin-bottom: 8px; border-radius: 14px;
+    background: var(--raise); border: 1px solid var(--line); }
+  .card:active { background: var(--raise-2); }
+  .card.attention { border-color: rgba(240, 179, 90, .55); }
+  .dot { flex: none; width: 10px; height: 10px; margin-top: 6px; border-radius: 50%; background: var(--faint); }
+  .attention .dot, .chip.attention i { background: var(--amber); }
+  .working .dot, .chip.working i { background: var(--green); animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  .card .main { flex: 1; min-width: 0; }
+  .card b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card .sub { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card .last { margin-top: 5px; font-size: 14px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .card .last em { font-style: normal; color: var(--faint); }
+  .chip { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 500;
+    background: var(--raise-2); color: var(--muted); white-space: nowrap; }
+  .chip i { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
+  .chip.attention { background: rgba(240, 179, 90, .16); color: var(--amber); }
+  .chip.working { background: rgba(127, 209, 139, .14); color: var(--green); }
+  .agent { align-items: center; }
+  .agent .dot { margin-top: 0; }
+  .run { flex: none; padding: 7px 14px; border-radius: 999px; background: var(--raise-2); font-size: 14px; font-weight: 600; }
+  .run.sure { background: var(--amber); color: #1b1407; }
+  .empty { margin: 30px 20px; text-align: center; color: var(--muted); font-size: 15px; }
+  .toast { position: fixed; left: 12px; right: 12px; bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 9; padding: 12px 14px; border-radius: 12px;
+    background: #3a2422; border: 1px solid rgba(255, 143, 133, .5); color: #ffd9d5; font-size: 14.5px; display: none; }
+  .toast.on { display: block; } .toast.ok { background: #1f2f24; border-color: rgba(127, 209, 139, .45); color: #d6f3db; }
+
+  /* pairing */
+  .pair { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 14px; padding: 24px 22px calc(24px + env(safe-area-inset-bottom)); max-width: 460px; width: 100%; margin: 0 auto; }
+  .pair img { width: 64px; height: 64px; border-radius: 15px; }
+  .pair h1 { margin: 6px 0 0; font-size: 28px; letter-spacing: -.6px; }
+  .pair p { margin: 0; color: var(--muted); }
+  .pair ol { margin: 0; padding-left: 20px; color: var(--muted); font-size: 15px; } .pair ol b { color: var(--text); font-weight: 600; }
+  .pair label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
+  .pair input { padding: 13px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--well); outline: none; }
+  .pair input:focus { border-color: var(--amber); }
+  .pair input[name=code] { font-size: 28px; letter-spacing: 8px; text-align: center; font-variant-numeric: tabular-nums; }
+  .big { padding: 14px; border-radius: 12px; background: var(--amber); color: #1b1407; font-weight: 700; }
+  .big:disabled { opacity: .5; }
+  .err { min-height: 20px; color: var(--red); font-size: 14px; }
+
+  /* one tab */
+  .seg { flex: none; display: flex; gap: 4px; margin: 0 12px 8px; padding: 3px; border-radius: 11px; background: var(--well); }
+  .seg button { flex: 1; padding: 7px; border-radius: 8px; font-size: 14px; color: var(--muted); }
+  .seg button.on { background: var(--raise-2); color: var(--text); font-weight: 600; }
+  .pane { flex: 1; min-height: 0; display: none; }
+  .pane.on { display: block; }
+  #chat { overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 4px 12px 12px; }
+  .msg { max-width: 92%; margin: 0 0 10px; padding: 10px 13px; border-radius: 16px; background: var(--raise); border: 1px solid var(--line);
+    font-size: 15.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .msg.you { margin-left: auto; background: #2b3a4a; border-color: #37495c; border-bottom-right-radius: 5px; }
+  .msg.them { border-bottom-left-radius: 5px; }
+  .msg.wait { opacity: .6; }
+  .msg pre { margin: 6px 0; padding: 9px 10px; border-radius: 9px; background: var(--well); overflow-x: auto; white-space: pre; font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .msg code { padding: 1px 5px; border-radius: 5px; background: var(--well); font: 13.5px ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .hint { margin: 10px 8px; text-align: center; color: var(--faint); font-size: 13px; }
+  #screen { overflow: auto; -webkit-overflow-scrolling: touch; background: var(--well); border-top: 1px solid var(--line); }
+  #term { padding: 6px 8px; display: inline-block; }
+  .keys { flex: none; display: flex; gap: 6px; padding: 8px 12px 0; overflow-x: auto; scrollbar-width: none; }
+  .keys::-webkit-scrollbar { display: none; }
+  .keys button { flex: none; min-width: 44px; padding: 8px 11px; border-radius: 9px; background: var(--raise); border: 1px solid var(--line); font-size: 14px; color: var(--muted); }
+  .keys button:active { background: var(--raise-2); color: var(--text); }
+  .keys button.warn { color: var(--red); }
+  .compose { flex: none; display: flex; gap: 8px; align-items: flex-end; padding: 8px 12px calc(10px + env(safe-area-inset-bottom)); }
+  .compose textarea { flex: 1; min-width: 0; max-height: 132px; resize: none; padding: 10px 13px; border-radius: 19px; border: 1px solid var(--line); background: var(--well); outline: none; }
+  .compose textarea:focus { border-color: var(--muted); }
+  .send { flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--amber); color: #1b1407; display: grid; place-items: center; }
+  .send:disabled { background: var(--raise-2); color: var(--faint); }
+</style>
+</head>
+<body>
+
+<section class="screen" id="pairScreen">
+  <form class="pair" id="pairForm" autocomplete="off">
+    <img src="/icon.png" alt="">
+    <h1>Session Terminal</h1>
+    <p>See every open chat on your Mac, answer the ones waiting for you and start your agents from here.</p>
+    <ol><li>On your Mac, open Session Terminal and press <b>Phone</b>.</li><li>Choose <b>Pair a phone</b>.</li><li>Type the six numbers it shows.</li></ol>
+    <label>Code from your Mac<input name="code" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" placeholder="000000" required></label>
+    <label>A name for this phone<input name="name" maxlength="40" placeholder="My phone"></label>
+    <div class="err" id="pairErr" role="alert"></div>
+    <button class="big" id="pairBtn">Pair this phone</button>
+  </form>
+</section>
+
+<section class="screen" id="homeScreen">
+  <header>
+    <h1>Sessions<small id="macName"></small></h1>
+    <span class="link" id="link"><i></i><span>Connected</span></span>
+  </header>
+  <div class="scroll" id="home"><div class="empty">Loading…</div></div>
+</section>
+
+<section class="screen" id="tabScreen">
+  <header>
+    <button class="iconbtn" id="back" aria-label="Back to all sessions"><svg width="12" height="20" viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button>
+    <h1 id="tabTitle" style="font-size:17px"></h1>
+    <span class="chip" id="tabChip"><i></i><span></span></span>
+  </header>
+  <div class="seg" id="seg"><button data-pane="chat" class="on">Chat</button><button data-pane="screen">Screen</button></div>
+  <div class="pane on" id="chat"></div>
+  <div class="pane" id="screen"><div id="term"></div></div>
+  <div class="keys" id="keys">
+    <button data-key="enter">Enter</button><button data-key="esc">Esc</button><button data-key="1">1</button><button data-key="2">2</button><button data-key="3">3</button>
+    <button data-key="up">↑</button><button data-key="down">↓</button><button data-key="shift-tab">⇧Tab</button><button data-key="tab">Tab</button><button data-key="backspace">⌫</button>
+    <button data-key="ctrl-c" class="warn">Stop</button>
+  </div>
+  <form class="compose" id="compose">
+    <textarea id="text" rows="1" placeholder="Message" enterkeyhint="enter"></textarea>
+    <button class="send" id="sendBtn" aria-label="Send" disabled><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 15V3M4 8l5-5 5 5"/></svg></button>
+  </form>
+</section>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script src="/vendor/xterm.js"></script>
+<script>
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const KEY = "st-phone-key";
+  const LABEL = { attention: "Waiting for you", working: "Working", idle: "Idle", ended: "Ended" };
+  const COLORS = { grey: "#8b949e", blue: "#6cb0f5", red: "#ff8f85", yellow: "#e8c95a", green: "#7fd18b", pink: "#f191c5", purple: "#b99cf2", teal: "#5fc7c0", orange: "#f0a35a" };
+  let key = localStorage.getItem(KEY) || "";
+  let state = { tabs: [], agents: [] }, open = null, timer = 0, pane = "chat", shown = "", pending = [];
+  let term = null, ws = null, termSize = "";
+
+  function show(name) { for (const s of document.querySelectorAll(".screen")) s.classList.toggle("on", s.id === name + "Screen"); }
+  let toastTimer = 0;
+  function toast(msg, ok) {
+    const t = $("toast"); t.textContent = msg; t.className = "toast on" + (ok ? " ok" : "");
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.className = "toast"; }, ok ? 2200 : 5000);
+  }
+  function online(yes) { $("link").classList.toggle("off", !yes); $("link").lastElementChild.textContent = yes ? "Connected" : "No connection to your Mac"; }
+
+  async function api(path, body) {
+    let res;
+    try {
+      res = await fetch(path, { method: body ? "POST" : "GET", cache: "no-store",
+        headers: { "X-Device": key, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    } catch (e) { online(false); throw new Error("Your Mac could not be reached. It may be asleep or offline."); }
+    online(true);
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) { unpair(); throw new Error(data.error || "This phone is not paired."); }
+    if (!res.ok) throw new Error(data.error || "That did not work.");
+    return data;
+  }
+  function unpair() { key = ""; localStorage.removeItem(KEY); closeTab(); clearTimeout(timer); show("pair"); }
+
+  // ---------------------------------------------------------------- pairing
+  $("pairForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = e.target; $("pairErr").textContent = ""; $("pairBtn").disabled = true;
+    try {
+      const res = await fetch("/pair", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: f.code.value.replace(/\D/g, ""), name: f.name.value }) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.key) throw new Error(data.error || "Your Mac could not be reached.");
+      key = data.key; localStorage.setItem(KEY, key); f.reset(); start();
+    } catch (err) { $("pairErr").textContent = err.message === "Failed to fetch" || err.message === "Load failed" ? "Your Mac could not be reached." : err.message; }
+    $("pairBtn").disabled = false;
+  });
+
+  // ---------------------------------------------------------------- all sessions
+  const rank = { attention: 0, working: 1, idle: 2, ended: 3 };
+  function card(t) {
+    const last = t.last ? `<div class="last"><em>${t.last.who === "You" ? "You: " : ""}</em>${esc(t.last.text)}</div>` : "";
+    const sub = [t.kind === "shell" ? "Shell" : t.tool === "codex" ? "Codex" : "Claude", t.folder, t.scheduled ? "started by schedule" : ""].filter(Boolean).join(" · ");
+    return `<button class="card ${t.state}" data-tab="${t.id}"><span class="dot"></span><span class="main"><b>${esc(t.title)}</b><span class="sub">${esc(sub)}</span>${last}</span>`
+      + (t.state === "attention" || t.state === "working" ? `<span class="chip ${t.state}">${LABEL[t.state]}</span>` : "") + `</button>`;
+  }
+  function when(ts) {
+    const d = new Date(ts * 1000), now = new Date(), hm = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const days = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 864e5);
+    return (days === 0 ? "today " : days === 1 ? "tomorrow " : d.toLocaleDateString([], { weekday: "short" }) + " ") + hm;
+  }
+  function drawHome() {
+    const tabs = [...state.tabs].sort((a, b) => rank[a.state] - rank[b.state]);
+    const groups = [["Waiting for you", tabs.filter((t) => t.state === "attention")], ["Working", tabs.filter((t) => t.state === "working")],
+      ["Open", tabs.filter((t) => t.state !== "attention" && t.state !== "working")]];
+    let html = groups.filter((g) => g[1].length).map((g) => `<h2>${g[0]} · ${g[1].length}</h2>` + g[1].map(card).join("")).join("");
+    if (!tabs.length) html = `<div class="empty">No chats are open on your Mac right now.${state.agents.length ? " You can start an agent below." : ""}</div>`;
+    if (state.agents.length) html += `<h2>Agents</h2>` + state.agents.map((a) =>
+      `<div class="card agent"><span class="dot" style="background:${COLORS[a.color] || COLORS.purple}"></span><span class="main"><b>${esc(a.name)}</b><span class="sub">${a.next ? "next " + when(a.next) : a.chat ? "continues its chat" : "new chat each time"}</span></span><button class="run" data-run="${a.id}">Run</button></div>`).join("");
+    if (html !== shown) { shown = html; $("home").innerHTML = html; }
+    $("macName").textContent = state.mac ? "on " + state.mac : "";
+    document.title = (groups[0][1].length ? `(${groups[0][1].length}) ` : "") + "Session Terminal";
+  }
+  async function poll() {
+    clearTimeout(timer);
+    if (!key) return;
+    try {
+      if (!document.hidden) {
+        if (open) await loadTab(); else { state = await api("/api/state"); drawHome(); }
+      }
+    } catch (e) { /* the header already says there is no connection */ }
+    if (key) timer = setTimeout(poll, open ? 2500 : 4000);
+  }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
+
+  let sure = null, sureTimer = 0;
+  $("home").addEventListener("click", async (e) => {
+    const tab = e.target.closest("[data-tab]"), run = e.target.closest("[data-run]");
+    if (tab) return openTab(tab.dataset.tab);
+    if (!run) return;
+    if (sure !== run.dataset.run) {            // first tap asks, second tap starts
+      sure = run.dataset.run; run.classList.add("sure"); run.textContent = "Start now?"; shown = "";
+      clearTimeout(sureTimer); sureTimer = setTimeout(() => { sure = null; drawHome(); }, 3500);
+      return;
+    }
+    sure = null; clearTimeout(sureTimer); run.disabled = true; run.textContent = "Starting…";
+    try { const r = await api(`/api/agent/${run.dataset.run}/run`, {}); toast("Started on your Mac.", true); state = await api("/api/state"); shown = ""; drawHome(); openTab(r.id); }
+    catch (err) { toast(err.message); shown = ""; drawHome(); }
+  });
+
+  // ---------------------------------------------------------------- one tab
+  function rich(text) {
+    return esc(text).split(/```/).map((part, i) => i % 2 ? `<pre>${part.replace(/^[\w+-]*\n/, "")}</pre>`
+      : part.replace(/`([^`\n]+)`/g, "<code>$1</code>").replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>")).join("");
+  }
+  let drawn = "";
+  function drawChat(tab, messages) {
+    const said = new Set(messages.filter((m) => m.who === "You").map((m) => m.text.trim()));
+    pending = pending.filter((p) => !said.has(p.text) && Date.now() - p.at < 120000);
+    let html = messages.map((m) => `<div class="msg ${m.who === "You" ? "you" : "them"}">${rich(m.text)}</div>`).join("")
+      + pending.map((p) => `<div class="msg you wait">${esc(p.text)}</div>`).join("");
+    if (tab.kind === "shell") html = `<div class="hint">This is a plain shell. Open Screen to see it.</div>`;
+    else if (!html) html = `<div class="hint">${tab.state === "working" ? "Working… open Screen to watch it live." : "Nothing has been said in this chat yet. Open Screen to see it as your Mac shows it."}</div>`;
+    else html = (messages.length >= 40 ? `<div class="hint">Earlier messages are on your Mac.</div>` : "") + html
+      + (tab.state === "working" ? `<div class="hint">Working… the answer shows here when it is ready. Screen shows it live.</div>`
+        : tab.state === "attention" ? `<div class="hint">Waiting for you. If it asks a question you do not see here, open Screen.</div>` : "");
+    if (html === drawn) return;
+    const box = $("chat"), atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 80 || !drawn;
+    drawn = html; box.innerHTML = html;
+    if (atEnd) box.scrollTop = box.scrollHeight;
+  }
+  async function loadTab() {
+    let data;
+    try { data = await api("/api/tab/" + open); }
+    catch (e) { if (/no longer open/.test(e.message)) { toast(e.message); closeTab(); show("home"); } throw e; }
+    const t = data.tab;
+    $("tabTitle").textContent = t.title;
+    $("tabChip").className = "chip " + t.state; $("tabChip").lastElementChild.textContent = LABEL[t.state] || t.state;
+    drawChat(t, data.messages);
+    const size = t.cols + "x" + t.rows;
+    if (term && size !== termSize) { termSize = size; term.resize(t.cols, t.rows); }
+    return t;
+  }
+  async function openTab(id) {
+    open = id; drawn = ""; pending = []; $("chat").innerHTML = `<div class="hint">Loading…</div>`; $("tabTitle").textContent = "";
+    show("tab"); setPane("chat");
+    try { const t = await loadTab(); if (t.kind === "shell") setPane("screen"); api(`/api/tab/${id}/seen`, {}).catch(() => {}); } catch (e) { /* shown already */ }
+    poll();
+  }
+  function closeTab() { open = null; stopScreen(); }
+  $("back").addEventListener("click", () => { closeTab(); show("home"); shown = ""; poll(); });
+
+  function setPane(name) {
+    pane = name;
+    for (const b of $("seg").children) b.classList.toggle("on", b.dataset.pane === name);
+    $("chat").classList.toggle("on", name === "chat"); $("screen").classList.toggle("on", name === "screen");
+    if (name === "screen") startScreen(); else stopScreen();
+  }
+  $("seg").addEventListener("click", (e) => { const b = e.target.closest("[data-pane]"); if (b) setPane(b.dataset.pane); });
+
+  // The live screen: the same picture the Mac shows, read from the end of what the terminal printed.
+  function startScreen() {
+    stopScreen();
+    const t = state.tabs.find((x) => x.id === open) || {};
+    term = new Terminal({ cols: t.cols || 120, rows: t.rows || 32, fontSize: 10, lineHeight: 1.15, scrollback: 3000, disableStdin: true, cursorBlink: false,
+      fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", theme: { background: "#0f1215", foreground: "#e6e9eb", cursor: "#f0b35a" } });
+    termSize = ""; $("term").innerHTML = ""; term.open($("term"));
+    const id = open;
+    ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws?term=${id}&device=${encodeURIComponent(key)}`);
+    ws.binaryType = "arraybuffer";
+    const mine = ws, view = term;
+    ws.onmessage = (ev) => { if (term === view) view.write(typeof ev.data === "string" ? ev.data : new Uint8Array(ev.data)); };
+    ws.onclose = () => { if (ws === mine && open === id && pane === "screen") setTimeout(() => { if (ws === mine && open === id && pane === "screen") startScreen(); }, 2000); };
+  }
+  function stopScreen() {
+    if (ws) { const old = ws; ws = null; try { old.close(); } catch (e) { /* closed already */ } }
+    if (term) { term.dispose(); term = null; }
+  }
+
+  $("keys").addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-key]"); if (!b || !open) return;
+    try { await api(`/api/tab/${open}/key`, { key: b.dataset.key }); if (pane === "chat" && b.dataset.key !== "enter") setPane("screen"); } catch (err) { toast(err.message); }
+  });
+  const text = $("text");
+  const grow = () => { text.style.height = "auto"; text.style.height = Math.min(text.scrollHeight + 2, 132) + "px"; $("sendBtn").disabled = !text.value.trim(); };
+  text.addEventListener("input", grow);
+  $("compose").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const msg = text.value.trim(); if (!msg || !open) return;
+    $("sendBtn").disabled = true;
+    try {
+      await api(`/api/tab/${open}/send`, { text: msg });
+      text.value = ""; grow(); pending.push({ text: msg, at: Date.now() }); drawn = ""; await loadTab(); $("chat").scrollTop = $("chat").scrollHeight;
+    } catch (err) { toast(err.message); $("sendBtn").disabled = false; }
+  });
+
+  function start() { show("home"); shown = ""; poll(); }
+  if (key) start(); else show("pair");
+})();
+</script>
+</body>
+</html>

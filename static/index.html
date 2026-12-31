@@ -223,6 +223,11 @@
   .sheet input[type="color"] { width: 100%; height: 34px; padding: 2px; cursor: pointer; }
   .skillsbtn { flex: none; padding: 3px 9px; font-size: 12px; color: var(--muted); }
   .skillsbtn:hover { color: var(--text); }
+  .phonesheet { outline: none; } .phonesheet .note { font-size: 12.5px; line-height: 1.45; color: var(--muted); } .phonesheet .note.bad { color: var(--elsewhere); } .phonesheet .note b { color: var(--text); } .phonesheet .ssum small { color: var(--muted); }
+  .paircode { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px; border-radius: 10px; background: var(--raise); }
+  .paircode b { font-size: 30px; letter-spacing: 4px; font-variant-numeric: tabular-nums; color: var(--text); } .paircode small { color: var(--muted); font-size: 12px; }
+  .phones { display: flex; flex-direction: column; gap: 6px; } .phones > div { display: flex; align-items: center; gap: 10px; font-size: 12.5px; }
+  .phones span { flex: 1; min-width: 0; } .phones b { color: var(--text); } .phones i { font-style: normal; color: var(--faint); margin-left: 8px; } .phones .none { color: var(--faint); }
   .gh { width: min(1120px, 100%); height: min(740px, 100%); display: grid; grid-template-columns: 236px 290px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr);
     border-radius: 14px; background: var(--sheet); border: 1px solid var(--line); box-shadow: 0 20px 60px rgba(0, 0, 0, .55); overflow: hidden; }
   .gh header { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
@@ -466,7 +471,7 @@
       </div>
       <div class="toolswitch" id="toolSwitch" role="tablist" aria-label="Which assistant">
         <button data-tool="claude" role="tab">Claude</button><button data-tool="codex" role="tab">Codex</button></div>
-      <div class="scope"><select id="folder" aria-label="Show chats from"></select><button class="btn skillsbtn" id="themeBtn" title="Light, dark or your own colours" aria-label="Colours">◐</button><button class="btn skillsbtn" id="skillsBtn" title="Browse and install skills that people share on GitHub">Skills</button></div>
+      <div class="scope"><select id="folder" aria-label="Show chats from"></select><button class="btn skillsbtn" id="themeBtn" title="Light, dark or your own colours" aria-label="Colours">◐</button><button class="btn skillsbtn" id="skillsBtn" title="Browse and install skills that people share on GitHub">Skills</button><button class="btn skillsbtn" id="phoneBtn" title="See and answer your open chats from your phone">Phone</button></div>
       <div class="searchinfo" id="searchInfo"></div>
       <div class="stale" id="stale" role="status"><b>Update installed.</b> Quit Session Terminal (⌘Q) and open it again to finish. Your open tabs come back. Until then, new features may not save.</div>
       <div class="views" id="views" role="tablist" aria-label="Which chats to show"></div>
@@ -827,6 +832,50 @@
     loadSources();
   }
   $("skillsBtn").addEventListener("click", skillsBrowser);
+
+  // ------------------------------------------------------------- your phone
+  // A switch for the phone's door, the address to open on the phone, the pairing code and the phones that are let in.
+  function phoneSheet() {
+    closeMenu(); document.querySelector(".modal")?.remove();
+    const m = document.createElement("div");
+    m.className = "modal";
+    m.innerHTML = `<div class="sheet phonesheet" tabindex="-1"><h2>Use it from your phone</h2><div data-body><div class="skillnote">Loading…</div></div>
+      <div class="row" style="justify-content:flex-end"><button class="btn" data-done>Done</button></div></div>`;
+    document.body.appendChild(m);
+    const body = m.querySelector("[data-body]");
+    let view = null, tick = 0;
+    const close = () => { clearInterval(tick); m.remove(); };
+    const left = () => Math.max(0, Math.round(view.code_until - Date.now() / 1000));
+    const draw = () => {
+      const v = view;
+      let html = `<div class="sbox ${v.on ? "on" : ""}"><div class="shead"><div><b>Phone access</b><small>${v.on ? "On. Only phones you paired get in." : "Off. Nothing outside this Mac can reach it."}</small></div>
+        <button class="switch" role="switch" aria-checked="${v.on}" aria-label="Phone access" data-on></button></div><div class="sbody">`;
+      if (!v.network) html += `<div class="note bad">This Mac is not on a private network yet. Install <b>Tailscale</b> on this Mac and on your phone, sign in to the same account on both, then open this window again.</div>`;
+      else {
+        html += `<div class="ssum">On your phone, open <b>${esc(v.url)}</b>${v.url_number ? `<br><small>If the name does not open, use ${esc(v.url_number)}</small>` : ""}</div>`;
+        html += v.code ? `<div class="paircode"><b>${esc(v.code.slice(0, 3))} ${esc(v.code.slice(3))}</b><small>Type this on your phone. It works once, for ${Math.ceil(left() / 60)} more min.</small></div>`
+          : `<div class="row"><button class="btn primary" data-code>Pair a phone</button></div>`;
+        html += `<div class="phones">` + (v.devices.length ? v.devices.map((d) => `<div><span><b>${esc(d.name)}</b><i>${d.seen ? "last used " + ago(d.seen) : ""}</i></span><button class="btn" data-remove="${esc(d.id)}">Remove</button></div>`).join("")
+          : `<div class="none">No phone is paired yet.</div>`) + `</div>`;
+      }
+      html += `<div class="skillnote">Your Mac has to be on and awake with Session Terminal open. The phone can read your open chats, type into them and start agents. It cannot reach files or settings.</div></div></div>`;
+      body.innerHTML = html;
+    };
+    const ago = (ts) => { const d = Date.now() / 1000 - ts; return d < 90 ? "just now" : d < 3600 ? Math.round(d / 60) + " min ago" : d < 86400 ? Math.round(d / 3600) + " h ago" : Math.round(d / 86400) + " d ago"; };
+    const load = (change) => (change ? post("/api/phone", change) : api("/api/phone")).then((v) => { view = v; draw(); }, (e) => { body.innerHTML = `<div class="note bad">${esc(e.message)}</div>`; });
+    load();
+    tick = setInterval(() => { if (!document.body.contains(m)) return clearInterval(tick); if (view && (view.code || view.on)) load(); }, 5000);
+    m.addEventListener("click", (e) => {
+      if (e.target.closest("[data-done]")) return close();
+      if (e.target.closest("[data-on]")) return load({ on: !view.on });
+      if (e.target.closest("[data-code]")) return load({ code: true });
+      const r = e.target.closest("[data-remove]"); if (r) load({ remove: r.dataset.remove });
+    });
+    m.addEventListener("mousedown", (e) => { if (e.target === m) close(); });
+    m.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Escape") close(); });
+    m.querySelector(".sheet").focus();
+  }
+  $("phoneBtn").addEventListener("click", phoneSheet);
 
   // ------------------------------------------------------------- helpers
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));

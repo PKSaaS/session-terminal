@@ -14,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 import errno
 import fcntl
 import hashlib
+import ipaddress
 import json
 import os
 import pty
@@ -21,6 +22,7 @@ import re
 import secrets
 import shutil
 import signal
+import socket
 import struct
 import subprocess
 import sys
@@ -518,10 +520,12 @@ class Term:
             finally:
                 os._exit(127)
         self.pid, self.fd = pid, fd
+        self.cols, self.rows = 120, 32
         self.resize(120, 32)
         threading.Thread(target=self._pump, daemon=True).start()
 
     def resize(self, cols, rows):
+        self.cols, self.rows = max(cols, 10), max(rows, 2)
         try:
             fcntl.ioctl(self.fd, termios.TIOCSWINSZ,
                         struct.pack("HHHH", max(rows, 2), max(cols, 10), 0, 0))
@@ -600,10 +604,13 @@ class Term:
                 with self.lock:
                     self.clients.discard(client)
 
-    def attach(self, client):
+    def attach(self, client, tail=0):
         with self.lock:
             snapshot = bytes(self.buf)
             self.clients.add(client)
+        if tail and len(snapshot) > tail:        # a phone on mobile data gets the end only, from a line start
+            cut = snapshot.find(b"\n", len(snapshot) - tail)
+            snapshot = b"\x1b[0m" + snapshot[cut + 1 if cut >= 0 else len(snapshot) - tail:]
         if snapshot:
             client.send(snapshot, opcode=2)
 
@@ -645,7 +652,7 @@ class Term:
         return {"id": self.id, "tool": self.tool, "kind": self.kind, "cwd": self.cwd,
                 "session_id": self.session_id, "label": self.label,
                 "alive": self.alive, "created": self.created, "state": self.state(), "scheduled": self.scheduled,
-                "exit_code": self.exit_code}
+                "exit_code": self.exit_code, "cols": self.cols, "rows": self.rows}
 
 
 # ------------------------------------------------------------------ designs
@@ -1410,6 +1417,8 @@ class WSClient:
 class Handler(BaseHTTPRequestHandler):
     server_version = "SessionTerminal/1"
     protocol_version = "HTTP/1.1"
+    may_resize = True         # the phone's door looks at a terminal without changing its size
+    snapshot_tail = 0
 
     def log_message(self, fmt, *args):
         pass
@@ -1447,13 +1456,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, (STATIC / "index.html").read_bytes(),
                               "text/html; charset=utf-8")
         if url.path.startswith("/vendor/"):
-            name = url.path[len("/vendor/"):]
-            types = {".js": "text/javascript", ".css": "text/css"}
-            ext = os.path.splitext(name)[1]
-            path = STATIC / "vendor" / name
-            if "/" in name or ext not in types or not path.is_file():
-                return self.reply(404, {"error": "not found"})
-            return self.reply(200, path.read_bytes(), types[ext] + "; charset=utf-8")
+            return self.vendor(url.path)
         if url.path.startswith("/preview/"):
             return self.preview(url.path, query)
         if not self.authed(query):
@@ -1487,6 +1490,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, {"items": items})
         if url.path == "/api/schedule":
             return self.reply(200, schedule_view())
+        if url.path == "/api/phone":
+            return self.reply(200, phone_view())
         if url.path == "/api/files":
             return self.reply(200, list_folder(query.get("dir", [""])[0]))
         if url.path == "/api/file":
@@ -1507,6 +1512,15 @@ class Handler(BaseHTTPRequestHandler):
                                     "kind": SHOWABLE.get(os.path.splitext(path)[1].lower(), "page"),
                                     "stamp": preview_stamp(path)})
         return self.reply(404, {"error": "not found"})
+
+    def vendor(self, raw_path):
+        name = raw_path[len("/vendor/"):]
+        types = {".js": "text/javascript", ".css": "text/css"}
+        ext = os.path.splitext(name)[1]
+        path = STATIC / "vendor" / name
+        if "/" in name or ext not in types or not path.is_file():
+            return self.reply(404, {"error": "not found"})
+        return self.reply(200, path.read_bytes(), types[ext] + "; charset=utf-8")
 
     def preview(self, raw_path, query):
         """A file for the design panel. Needs the preview key, never the app's own."""
@@ -1607,6 +1621,8 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     term.attention = True      # you put the hand back up yourself, to come back to it
             return self.reply(200, {"ok": True})
+        if url.path == "/api/phone":
+            return self.reply(200, phone_change(body))
         if url.path == "/api/agents":
             with META_LOCK:
                 meta = load_meta()
@@ -1666,7 +1682,7 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.flush()
         client = WSClient(self)
-        term.attach(client)
+        term.attach(client, self.snapshot_tail)
         try:
             while True:
                 msg = client.recv()
@@ -1678,7 +1694,7 @@ class Handler(BaseHTTPRequestHandler):
                     continue
                 if obj.get("t") == "in":
                     term.write(str(obj.get("d", "")).encode())
-                elif obj.get("t") == "resize":
+                elif obj.get("t") == "resize" and self.may_resize:
                     term.resize(int(obj.get("cols", 80)), int(obj.get("rows", 24)))
         except (ConnectionError, OSError, ValueError):
             pass
@@ -1814,7 +1830,7 @@ def _ago(ts):
     return "now" if d < 90 else f"{int(d // 60)} min ago" if d < 3600 else f"{int(d // 3600)} h ago" if d < 86400 else f"{int(d // 86400)} d ago"
 
 
-def _chat_messages(path, keep):
+def _chat_messages(path, keep, limit=1500):
     """The latest things said in a chat: what the person typed and what the assistant answered, no tool output."""
     out = []
     try:
@@ -1846,7 +1862,7 @@ def _chat_messages(path, keep):
         if not isinstance(content, str) or not content.strip() or content.lstrip().startswith("<"):
             continue                      # tool results and notes from the tool itself are not part of the talk
         text = content.strip()
-        out.append(("You" if who == "user" else "Assistant", text if len(text) <= 1500 else text[:1500] + " […]"))
+        out.append(("You" if who == "user" else "Assistant", text if len(text) <= limit else text[:limit] + " […]"))
     return out[-keep:]
 
 
@@ -2130,6 +2146,367 @@ def schedule_view():
     return {"runs": runs[-12:], "next": nxt}
 
 
+# ------------------------------------------------------------------ phone
+# A second, narrow door for your own phone. It opens only on this Mac's address inside a private network
+# (Tailscale), never on Wi-Fi or the open internet, and only after you switch it on. A phone gets in with a
+# code this Mac shows once. After that it holds its own key, which you can take away again. This door can list
+# the open tabs, read them, type into them and start an agent. It cannot reach files, skills or settings.
+PHONE_PATH = STATE / "phone.json"
+PHONE_LOCK = threading.RLock()
+PHONE_PORT = int(os.environ.get("SESSION_TERMINAL_PHONE_PORT") or PORT + 1)
+PHONE_BIND = os.environ.get("SESSION_TERMINAL_PHONE_BIND", "")     # for the app's self test only
+PHONE_NET = ipaddress.ip_network("100.64.0.0/10")                  # the range Tailscale hands out
+PHONE_TAIL = 200 * 1024                                            # how much of a screen's past a phone is sent
+PHONE_CODE = {}
+PHONE_DOOR = {"addr": "", "server": None}
+PHONE_NAME = {"at": 0.0, "name": ""}
+PHONE_SOCKS = set()
+PHONE_CACHE = {}
+PHONE_SCAN = {"at": 0.0}
+PHONE_KEYS = {"enter": b"\r", "esc": b"\x1b", "up": b"\x1b[A", "down": b"\x1b[B", "left": b"\x1b[D", "right": b"\x1b[C",
+              "tab": b"\t", "shift-tab": b"\x1b[Z", "ctrl-c": b"\x03", "backspace": b"\x7f",
+              "1": b"1", "2": b"2", "3": b"3", "4": b"4", "y": b"y", "n": b"n"}
+
+
+def load_phone():
+    try:
+        raw = json.loads(PHONE_PATH.read_text())
+    except (OSError, ValueError):
+        raw = {}
+    raw = raw if isinstance(raw, dict) else {}
+    devices = [d for d in raw.get("devices") or []
+               if isinstance(d, dict) and isinstance(d.get("id"), str) and isinstance(d.get("hash"), str)]
+    return {"on": raw.get("on") is True, "devices": devices[:10]}
+
+
+def save_phone(data):
+    write_private(PHONE_PATH, json.dumps(data, indent=1))
+
+
+def private_address():
+    """This Mac's address inside the private network, or nothing when it is not on one."""
+    if PHONE_BIND:
+        return PHONE_BIND
+    try:
+        out = subprocess.run(["/sbin/ifconfig"], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    iface = ""
+    for line in out.splitlines():
+        if line and not line[0].isspace():
+            iface = line.split(":")[0]
+        m = re.match(r"\s+inet (\d+\.\d+\.\d+\.\d+)", line)
+        if m and iface.startswith("utun"):
+            try:
+                if ipaddress.ip_address(m.group(1)) in PHONE_NET:
+                    return m.group(1)
+            except ValueError:
+                pass
+    return ""
+
+
+def private_name():
+    """The name the private network gives this Mac, which is easier to type than its number."""
+    now = time.time()
+    if PHONE_BIND or now - PHONE_NAME["at"] < 120:
+        return PHONE_NAME["name"]
+    PHONE_NAME["at"], name = now, ""
+    for exe in ("/Applications/Tailscale.app/Contents/MacOS/Tailscale", shutil.which("tailscale") or ""):
+        if not exe or not os.path.exists(exe):
+            continue
+        try:
+            out = subprocess.run([exe, "status", "--json"], capture_output=True, text=True, timeout=4).stdout
+            name = str((json.loads(out).get("Self") or {}).get("DNSName") or "").rstrip(".").lower()
+        except (OSError, ValueError, AttributeError, subprocess.SubprocessError):
+            name = ""
+        if name:
+            break
+    PHONE_NAME["name"] = name if re.match(r"^[a-z0-9][a-z0-9.-]{0,200}$", name) else ""
+    return PHONE_NAME["name"]
+
+
+def phone_cut(device_id=None):
+    """Hang up the live screens of one phone, or of all of them."""
+    for dev, sock in list(PHONE_SOCKS):
+        if device_id in (None, dev):
+            try:
+                sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+
+def phone_sync():
+    """Open the phone's door when it is switched on and this Mac is on the private network. Close it otherwise."""
+    with PHONE_LOCK:
+        addr = private_address() if load_phone()["on"] else ""
+        old = PHONE_DOOR["server"]
+        if old and PHONE_DOOR["addr"] != addr:
+            PHONE_DOOR["server"], PHONE_DOOR["addr"] = None, ""
+            threading.Thread(target=lambda: (old.shutdown(), old.server_close()), daemon=True).start()
+            phone_cut()
+            log("phone door closed")
+        if addr and not PHONE_DOOR["server"]:
+            try:
+                server = ThreadingHTTPServer((addr, PHONE_PORT), PhoneHandler)
+            except OSError as exc:
+                log(f"phone door not opened: {exc}")
+                return
+            server.daemon_threads = True
+            PHONE_DOOR["server"], PHONE_DOOR["addr"] = server, addr
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            log(f"phone door open on port {PHONE_PORT}")
+
+
+def phone_loop():
+    while True:
+        try:
+            phone_sync()
+        except Exception as exc:
+            log(f"phone error: {exc}")
+        time.sleep(10)
+
+
+def phone_view():
+    with PHONE_LOCK:
+        data = load_phone()
+        addr = private_address()
+        name = private_name() if addr else ""
+        code = PHONE_CODE if PHONE_CODE.get("until", 0) > time.time() else {}
+        return {"on": data["on"], "network": bool(addr), "open": bool(PHONE_DOOR["server"]),
+                "url": f"http://{name or addr}:{PHONE_PORT}" if addr else "",
+                "url_number": f"http://{addr}:{PHONE_PORT}" if addr and name else "",
+                "code": code.get("code", ""), "code_until": code.get("until", 0),
+                "devices": [{"id": d["id"], "name": d.get("name") or "Phone", "added": d.get("added", 0),
+                             "seen": d.get("seen", 0)} for d in data["devices"]]}
+
+
+def phone_change(body):
+    with PHONE_LOCK:
+        data = load_phone()
+        if "on" in body:
+            data["on"] = body["on"] is True
+            if not data["on"]:
+                PHONE_CODE.clear()
+        if body.get("code") is True and data["on"]:
+            PHONE_CODE.update(code=f"{secrets.randbelow(10 ** 6):06d}", until=time.time() + 600, tries=0)
+        if body.get("code") is False:
+            PHONE_CODE.clear()
+        gone = str(body.get("remove") or "")
+        if gone:
+            data["devices"] = [d for d in data["devices"] if d["id"] != gone]
+        save_phone(data)
+    if gone:
+        phone_cut(gone)
+    phone_sync()
+    return phone_view()
+
+
+def phone_pair(code, name):
+    """Trade the code this Mac shows for a key of the phone's own. The code works once and dies after five wrong tries."""
+    with PHONE_LOCK:
+        if not PHONE_CODE or PHONE_CODE.get("until", 0) < time.time():
+            PHONE_CODE.clear()
+            return None, "There is no code to use right now. On your Mac, open Phone and choose Pair a phone."
+        PHONE_CODE["tries"] += 1
+        if PHONE_CODE["tries"] > 5:
+            PHONE_CODE.clear()
+            return None, "Too many wrong tries. On your Mac, choose Pair a phone again for a new code."
+        if not secrets.compare_digest(str(code or ""), PHONE_CODE["code"]):
+            return None, "That code is not right."
+        PHONE_CODE.clear()
+        token = secrets.token_urlsafe(32)
+        data = load_phone()
+        now = time.time()
+        data["devices"] = (data["devices"] + [{
+            "id": secrets.token_hex(4), "name": (re.sub(r"[^\w .,'()-]", "", str(name or "")).strip() or "Phone")[:40],
+            "hash": hashlib.sha256(token.encode()).hexdigest(), "added": now, "seen": now}])[-10:]
+        save_phone(data)
+        log("a phone was paired")
+        return token, ""
+
+
+def phone_device(token):
+    digest = hashlib.sha256(token.encode()).hexdigest()
+    with PHONE_LOCK:
+        data = load_phone()
+        if not data["on"]:
+            return None
+        for d in data["devices"]:
+            if secrets.compare_digest(d["hash"], digest):
+                if time.time() - d.get("seen", 0) > 300:
+                    d["seen"] = time.time()
+                    save_phone(data)
+                return d
+    return None
+
+
+def phone_messages(sid, keep=40):
+    path = session_file(sid)[0] if sid else None
+    if not path and sid and time.time() - PHONE_SCAN["at"] > 20:      # a chat that is new since the last look
+        PHONE_SCAN["at"] = time.time()
+        scan_sessions()
+        path = session_file(sid)[0]
+    if not path:
+        return []
+    try:
+        st = os.stat(path)
+    except OSError:
+        return []
+    key = (st.st_mtime_ns, st.st_size)
+    hit = PHONE_CACHE.get(path)
+    if not hit or hit[0] != key:
+        if len(PHONE_CACHE) > 200:
+            PHONE_CACHE.clear()
+        hit = PHONE_CACHE[path] = (key, _chat_messages(path, keep, 6000))
+    return hit[1]
+
+
+def phone_tab(term, names):
+    info = term.info()
+    sid = info["session_id"]
+    msgs = phone_messages(sid)
+    item = None
+    if sid:
+        with INDEX_LOCK:
+            item = next((dict(i) for i in INDEX.values() if i.get("id") == sid), None)
+    title = (names.get(sid) if sid else "") or info["label"] or (_chat_title(item, names) if item else "") \
+        or ("Plain shell" if info["kind"] == "shell" else "New chat")
+    return {"id": info["id"], "title": title, "tool": info["tool"], "kind": info["kind"],
+            "folder": os.path.basename(info["cwd"].rstrip("/")) or "/", "state": info["state"],
+            "scheduled": info["scheduled"], "cols": info["cols"], "rows": info["rows"],
+            "last": {"who": msgs[-1][0], "text": msgs[-1][1][:200]} if msgs else None}
+
+
+def phone_state():
+    meta = load_meta()
+    with TERMS_LOCK:
+        terms = list(TERMS.values())
+    nxt = schedule_view()["next"]
+    return {"mac": socket.gethostname().split(".")[0],
+            "tabs": [phone_tab(t, meta.get("names", {})) for t in terms],
+            "agents": [{"id": a["id"], "name": a["name"], "color": a["color"], "tool": a["tool"],
+                        "chat": bool(a.get("session_id")), "next": nxt.get(a["id"], 0)}
+                       for a in meta.get("agents", [])]}
+
+
+def phone_send(term, text):
+    text = str(text or "").replace("\r\n", "\n").strip()[:8000]
+    if not text or not term.alive:
+        return False
+    newline = "\r" if term.kind == "shell" else "\x1b\r"      # in a chat a new line must not send the message yet
+    term.write(text.replace("\n", newline).encode())
+    threading.Timer(0.3, term.write, args=(b"\r",)).start()   # Enter on its own, so it is not taken as pasted text
+    return True
+
+
+class PhoneHandler(Handler):
+    may_resize = False
+    snapshot_tail = PHONE_TAIL
+    device = None
+
+    def host_ok(self):
+        """Only this Mac's own private address or name. A web page elsewhere cannot point its name here."""
+        host = (self.headers.get("Host") or "").lower()
+        name = private_name()
+        return host in {f"{n}:{PHONE_PORT}" for n in (PHONE_DOOR["addr"], name, name.split(".")[0]) if n}
+
+    def origin_ok(self):
+        origin = self.headers.get("Origin")
+        return origin is None or origin.lower() == "http://" + (self.headers.get("Host") or "").lower()
+
+    def authed(self, query=None):
+        token = self.headers.get("X-Device") or (query or {}).get("device", [""])[0]
+        self.device = phone_device(token) if token and self.origin_ok() else None
+        return bool(self.device)
+
+    def websocket(self, query):
+        entry = (self.device["id"], self.connection)
+        PHONE_SOCKS.add(entry)
+        try:
+            super().websocket(query)
+        finally:
+            PHONE_SOCKS.discard(entry)
+
+    def do_GET(self):
+        url = urlparse(self.path)
+        query = parse_qs(url.query)
+        if not self.host_ok():
+            return self.reply(403, {"error": "forbidden"})
+        if url.path in ("/", "/index.html"):
+            return self.reply(200, (STATIC / "phone.html").read_bytes(), "text/html; charset=utf-8")
+        if url.path == "/icon.png":
+            return self.reply(200, (STATIC / "phone-icon.png").read_bytes(), "image/png")
+        if url.path.startswith("/vendor/"):
+            return self.vendor(url.path)
+        if not self.authed(query):
+            return self.reply(401, {"error": "This phone is not paired with the Mac."})
+        if url.path == "/ws":
+            return self.websocket(query)
+        if url.path == "/api/state":
+            return self.reply(200, phone_state())
+        m = re.match(r"^/api/tab/([0-9a-f]{12})$", url.path)
+        term = TERMS.get(m.group(1)) if m else None
+        if term:
+            return self.reply(200, {"tab": phone_tab(term, load_meta().get("names", {})),
+                                    "messages": [{"who": w, "text": t} for w, t in phone_messages(term.session_id)]})
+        return self.reply(404, {"error": "That tab is no longer open on the Mac."})
+
+    def do_POST(self):
+        url = urlparse(self.path)
+        if not self.host_ok():
+            return self.reply(403, {"error": "forbidden"})
+        try:
+            if int(self.headers.get("Content-Length") or 0) > 64 * 1024:
+                self.close_connection = True
+                return self.reply(413, {"error": "That is too long to send."})
+            body = self.body()
+        except ValueError:
+            return self.reply(400, {"error": "bad json"})
+        if not isinstance(body, dict):
+            return self.reply(400, {"error": "bad json"})
+        if url.path == "/pair":
+            if not self.origin_ok():
+                return self.reply(403, {"error": "forbidden"})
+            token, why = phone_pair(body.get("code"), body.get("name"))
+            return self.reply(200, {"key": token}) if token else self.reply(403, {"error": why})
+        if not self.authed():
+            return self.reply(401, {"error": "This phone is not paired with the Mac."})
+        if url.path == "/api/forget":
+            phone_change({"remove": self.device["id"]})
+            return self.reply(200, {"ok": True})
+        m = re.match(r"^/api/agent/([a-z0-9]{6,16})/run$", url.path)
+        if m:
+            agent = next((a for a in load_meta().get("agents", []) if a["id"] == m.group(1)), None)
+            if not agent:
+                return self.reply(404, {"error": "That agent no longer exists."})
+            try:
+                term, why = start_agent(agent)
+            except (ValueError, OSError) as exc:
+                term, why = None, str(exc)
+            if not term:
+                return self.reply(409, {"error": f"{agent['name']} did not start: {why}."})
+            log(f"phone started agent {agent['id']}")
+            return self.reply(200, {"id": term.id})
+        m = re.match(r"^/api/tab/([0-9a-f]{12})/(send|key|seen)$", url.path)
+        term = TERMS.get(m.group(1)) if m else None
+        if not term:
+            return self.reply(404, {"error": "That tab is no longer open on the Mac."})
+        if m.group(2) == "send":
+            if not phone_send(term, body.get("text")):
+                return self.reply(409, {"error": "Nothing was sent. The tab has ended or the message was empty."})
+        elif m.group(2) == "key":
+            key = PHONE_KEYS.get(str(body.get("key") or ""))
+            if not key:
+                return self.reply(400, {"error": "unknown key"})
+            term.write(key)
+        else:
+            term.seen()
+        return self.reply(200, {"ok": True})
+
+    def do_DELETE(self):
+        return self.reply(404, {"error": "not found"})
+
+
 def main():
     signal.signal(signal.SIGCHLD, signal.SIG_DFL)
     server = ThreadingHTTPServer((HOST, PORT), Handler)
@@ -2138,6 +2515,7 @@ def main():
     log(f"Session Terminal on http://{HOST}:{PORT}")
     threading.Thread(target=scan_sessions, daemon=True).start()  # warm the index
     threading.Thread(target=schedule_loop, daemon=True).start()
+    threading.Thread(target=phone_loop, daemon=True).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
